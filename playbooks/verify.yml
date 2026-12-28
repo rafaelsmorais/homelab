@@ -1,6 +1,8 @@
 ---
 - name: Validar os parâmetros do laboratório
   ansible.builtin.import_playbook: validate.yml
+  vars:
+    lab_validation_hosts: localhost:agents
 
 - name: Conferir a VM de agentes sem instalar componentes
   hosts: agents

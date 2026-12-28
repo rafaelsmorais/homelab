@@ -178,6 +178,14 @@ class Inventario(unittest.TestCase):
         self.target["vm_id"] = self.other["vm_id"]
         self.assertNotIn("Exigir um destino explícito", self.execute("--check", play="provision", ok=False))
 
+    def test_limit_preserva_a_validacao_antes_do_ssh(self):
+        self.target["vm_id"] = self.other["vm_id"]
+        for play in ("agents", "verify"):
+            with self.subTest(play=play):
+                result = self.execute("--check", "--limit", "lab-agents", play=play, ok=False)
+                self.assertIn("Impedir colisões", result)
+                self.assertNotIn("Confirmar o alvo", result)
+
     def test_grupo_services_e_somente_infraestrutura(self):
         for play in ("agents", "verify"):
             with self.subTest(play=play):

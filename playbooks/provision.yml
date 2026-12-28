@@ -3,7 +3,7 @@
   ansible.builtin.import_playbook: validate.yml
   vars:
     lab_provision_target: "{{ lab_target | default('agents') }}"
-    # Inclui o grupo para que --limit não pule a validação executada no controlador.
+    # Include the target group so validation still runs on the controller when using --limit.
     lab_validation_hosts: >-
       {{ 'localhost:' ~ lab_provision_target
          if lab_provision_target in ['agents', 'services'] and groups.get(lab_provision_target, [])

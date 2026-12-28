@@ -1,4 +1,4 @@
-"""Playbook real contra uma API HTTPS efêmera acessível apenas por loopback."""
+"""Run the playbook against a temporary HTTPS API bound to loopback."""
 
 import http.server
 import json
@@ -36,7 +36,7 @@ class Endpoint(http.server.BaseHTTPRequestHandler):
             for key in ("vmid", "current", "full", "newid", "cores", "ciupgrade", "onboot"):
                 if key in values:
                     values[key] = int(values[key])
-        # A API simula UPIDs concluídos. A espera intermediária é exercitada nos testes unitários.
+        # The API simulates completed tasks. Unit tests cover polling while tasks are still running.
         api = self.server.api
         if route in api.tarefas:
             api.tarefas[route] = api.tarefas[route][-1:]

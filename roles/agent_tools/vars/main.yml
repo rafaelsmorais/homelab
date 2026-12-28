@@ -71,7 +71,7 @@ agent_tools_releases:
     executables:
       antigravity: 043f28fec0cb2dcf11e48e3789bef1c3588ed820a852bb0f02ddcd666132c9b9
 
-# Cada iteração de install.yml e verify_release.yml seleciona uma versão.
+# Each iteration of install.yml and verify_release.yml selects one release.
 agent_tools_release: "{{ agent_tools_releases[agent_tools_name] }}"
 agent_tools_release_path: "{{ agent_tools_root }}/{{ agent_tools_name }}-{{ agent_tools_release.version }}-{{ agent_tools_release.sha256[:12] }}"
 agent_tools_release_command: "{{ 'run' if agent_tools_release.disable_updates is defined else agent_tools_release.entrypoint }}"

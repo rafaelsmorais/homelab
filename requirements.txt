@@ -1,2 +1,2 @@
-# Controlador Linux com Python 3.12 a 3.14. Nenhuma coleção Galaxy adicional.
+# The Linux controller needs Python 3.12 through 3.14. No additional Galaxy collections are required.
 ansible-core==2.21.7

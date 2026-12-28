@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Triagem opcional para NOVAS VMs em um nó Proxmox com storage LVM-thin.
+"""Run an optional capacity check for new VMs on a Proxmox node with LVM-thin storage.
 
-Só lê o host em que for executado. A simulação portátil usa o playbook validate.
-Não imprime nomes, VMIDs, chaves ou as respostas brutas da API.
+This check reads data only from the node where it runs. Use the validate playbook
+to estimate capacity from the inventory on the controller. The output omits
+names, VM IDs, keys, and raw API responses.
 """
 
 import argparse
@@ -32,7 +33,7 @@ def positivo(valor):
 
 
 def reservas(recursos, no):
-    """Conta todos os convidados, inclusive os desligados. Ignora templates."""
+    """Sum the RAM reserved by all guests, including stopped guests. Skip templates."""
     total = 0
     for vm in recursos:
         if vm["node"] != no or vm.get("template", 0) in (1, "1"):
@@ -81,13 +82,13 @@ def medir(no, storage, disco_gib):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--node", required=True, help="nome curto do nó local")
-    parser.add_argument("--storage", required=True, help="identificador do storage LVM-thin")
-    parser.add_argument("--memory-mib", type=positivo, required=True, help="soma dos novos limites de RAM")
-    parser.add_argument("--disk-gib", type=positivo, required=True, help="soma dos novos discos")
-    parser.add_argument("--reserve-mib", type=positivo, default=2560, help="reserva total para o host")
-    parser.add_argument("--margin-mib", type=positivo, default=512, help="margem sobre a RAM disponível")
-    parser.add_argument("--pool-percent", type=positivo, default=80, help="limite de dados e metadados")
+    parser.add_argument("--node", required=True, help="short hostname of the local node")
+    parser.add_argument("--storage", required=True, help="LVM-thin storage ID")
+    parser.add_argument("--memory-mib", type=positivo, required=True, help="combined RAM limit for the new VMs")
+    parser.add_argument("--disk-gib", type=positivo, required=True, help="combined disk size for the new VMs")
+    parser.add_argument("--reserve-mib", type=positivo, default=2560, help="total RAM reserved for the host")
+    parser.add_argument("--margin-mib", type=positivo, default=512, help="headroom to keep in available RAM")
+    parser.add_argument("--pool-percent", type=positivo, default=80, help="usage limit for both pool data and metadata")
     args = parser.parse_args(argv)
     if args.pool_percent > 100:
         parser.error("--pool-percent deve ser entre 1 e 100")

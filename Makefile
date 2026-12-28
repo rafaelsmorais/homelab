@@ -13,21 +13,23 @@ PLAYBOOKS := $(wildcard playbooks/*.yml)
 
 help:
 	@printf '%s\n' \
-	  'make setup               instalar o Ansible em .venv' \
-	  'make init                criar INVENTORY uma vez (padrão local/hosts.yml)' \
-	  'make check               executar testes locais e validar o exemplo' \
-	  'make lint                conferir as roles e playbooks com ansible-lint' \
-	  'make audit               verificar o índice e o histórico com Gitleaks' \
-	  'make validate            validar o inventário local e o orçamento de RAM' \
-	  'make plan                consultar o Proxmox para simular o grupo agents' \
-	  'make provision           criar os clones de agentes desligados' \
-	  'make start               aplicar a mesma configuração e ligar os agentes' \
-	  'make preview-agents      simular a configuração por SSH' \
-	  'make agents              configurar por SSH somente o grupo agents' \
-	  'make verify              verificar a instalação nos agentes' \
-	  'make plan-services       simular a estrutura opcional do grupo services' \
-	  'make provision-services  criar somente a estrutura, sem login no convidado' \
-	  'make start-services      ligar a VM de serviços, sem instalar aplicações'
+	  'make setup               Install Ansible in .venv' \
+	  'make init                Create INVENTORY if missing (defaults to local/hosts.yml)' \
+	  'make check               Run tests, check syntax and validate the example inventory' \
+	  'make test                Run local unit and integration tests' \
+	  'make syntax              Check playbook syntax with the example inventory' \
+	  'make lint                Check roles and playbooks with ansible-lint' \
+	  'make audit               Scan the Git index and history with Gitleaks' \
+	  'make validate            Validate the local inventory and RAM budget' \
+	  'make plan                Query Proxmox to preview provisioning for the agents group' \
+	  'make provision           Provision agent VMs and leave new clones powered off' \
+	  'make start               Apply the same configuration and start the agent VMs' \
+	  'make preview-agents      Preview agent configuration over SSH' \
+	  'make agents              Configure only the agents group over SSH' \
+	  'make verify              Verify the installation on the agent VMs' \
+	  'make plan-services       Preview provisioning for the optional services group' \
+	  'make provision-services  Provision services infrastructure without guest logins' \
+	  'make start-services      Provision and start services VMs without applications'
 
 setup:
 	$(PYTHON) -m venv "$(VENV)"
@@ -35,9 +37,9 @@ setup:
 
 init:
 	@set -eu; umask 077; dest="$(INVENTORY)"; \
-	  if test -e "$$dest" || test -L "$$dest"; then echo 'Inventário existente preservado.'; \
+	  if test -e "$$dest" || test -L "$$dest"; then echo 'Kept the existing inventory.'; \
 	  else mkdir -p -- "$$(dirname -- "$$dest")"; set -C; cat $(EXAMPLE) > "$$dest"; \
-	  printf 'Edite %s.\n' "$$dest"; fi
+	  printf 'Edit %s.\n' "$$dest"; fi
 
 check: test syntax
 	$(PLAY) -i $(EXAMPLE) playbooks/validate.yml
@@ -50,7 +52,7 @@ syntax:
 	  $(PLAY) -i $(EXAMPLE) --syntax-check "$$playbook"; done
 
 lint:
-	@test -x "$(VENV)/bin/ansible-lint" || { echo 'Instale requirements-dev.txt no ambiente virtual para usar o lint.' >&2; exit 1; }
+	@test -x "$(VENV)/bin/ansible-lint" || { echo 'Install the dependencies from requirements-dev.txt in the virtual environment to run lint.' >&2; exit 1; }
 	ANSIBLE_INVENTORY=$(EXAMPLE) ANSIBLE_LIBRARY="$(CURDIR)/roles/proxmox_vm/library" "$(VENV)/bin/ansible-lint" --offline
 
 audit:

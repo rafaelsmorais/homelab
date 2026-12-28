@@ -1,4 +1,4 @@
-# Dados privados do operador
+# Private operator data
 /local/
 /inventory/*
 !/inventory/example.yml
@@ -40,7 +40,7 @@ meta-data
 *.vma*
 *.tar*
 *.tgz
-# Ambientes e resultados locais
+# Local environments and generated files
 .venv/
 .ansible/
 .cache/

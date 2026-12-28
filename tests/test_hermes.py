@@ -1,4 +1,4 @@
-"""Exercita o launcher e a decisão do Chromium com artefatos fictícios."""
+"""Test the launcher and optional Chromium setup with fake artifacts."""
 
 import json
 import os

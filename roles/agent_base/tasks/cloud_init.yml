@@ -13,7 +13,7 @@
         def rejeitar_constante(_):
             raise ValueError
 
-        # Valide na VM e devolva apenas o código de saída. O relatório pode conter dados privados.
+        # Validate on the VM and return only the exit code. The report may contain private data.
         try:
             result = subprocess.run(
                 ["cloud-init", "status", "--wait", "--format", "json"],

@@ -4,7 +4,7 @@ _hermes_commit: d8778557d325ba4ad5c7da02ec9717c7e7b72e66
 _hermes_python_version: "3.14.9"
 _hermes_uv_version: "0.13.5"
 
-# Artefatos Linux x86_64 glibc da revisão fixada em pm/lock.json.
+# Linux x86_64 glibc artifacts for the revision pinned in pm/lock.json.
 _hermes_artifacts:
   source:
     url: "https://codeload.github.com/NousResearch/hermes-agent/tar.gz/{{ _hermes_commit }}"

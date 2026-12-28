@@ -1,4 +1,4 @@
-"""Exercita a tarefa de leitura com um cloud-init fictício no controlador."""
+"""Test the status check with a fake cloud-init command on the controller."""
 
 import json
 import os

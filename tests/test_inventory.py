@@ -1,4 +1,4 @@
-"""Exercita os playbooks pelo Ansible sem consultar hosts ou o inventário local."""
+"""Run the playbooks locally through Ansible using only test inventories."""
 
 import os
 from pathlib import Path
@@ -46,7 +46,7 @@ class Inventario(unittest.TestCase):
             shutil.copy(ROOT / "Makefile", work)
             (work / "inventory").mkdir()
             shutil.copy(EXAMPLE, work / "inventory")
-            # Nunca herdar um inventário do operador de uma invocação de make check.
+            # Prevent make check from passing the operator's inventory to this test.
             env = {k: v for k, v in os.environ.items()
                    if k not in {"MAKEFLAGS", "MAKEOVERRIDES", "MFLAGS", "INVENTORY", "PVE_API_TOKEN"}}
             subprocess.run(["make", "init"], cwd=work, env=env, capture_output=True, check=True)

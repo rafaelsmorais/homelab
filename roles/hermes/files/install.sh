@@ -9,7 +9,7 @@ python_version=$4
 shift 4
 
 root=${release%/*}
-# Isola as configurações de curl, uv e Python do usuário durante a instalação.
+# Isolate the installer from the user's curl, uv, and Python settings.
 scratch=$(mktemp -d "$root/build.XXXXXXXX")
 generation=
 cleanup() {
@@ -30,7 +30,7 @@ if [[ -e $release || -L $release ]]; then
     exit 1
 fi
 
-# O venv guarda caminhos absolutos. A geração fica no local em que foi criada.
+# A virtual environment stores absolute paths, so keep the runtime in its original directory.
 generation=$(mktemp -d "$root/runtime.XXXXXXXX")
 for component in source python uv; do
     url=$1
@@ -50,7 +50,7 @@ done
 mkdir "$scratch/home"
 source="$generation/source"
 venv="$source/.venv"
-# Um laboratório com saída restrita pode depender de proxy HTTPS para PyPI.
+# A lab with restricted outbound access may need an HTTPS proxy to reach PyPI.
 proxy_env=()
 for key in HTTPS_PROXY https_proxy NO_PROXY no_proxy; do
     if [[ -n ${!key:-} ]]; then proxy_env+=("$key=${!key}"); fi
@@ -69,12 +69,12 @@ import sysconfig
 import aiohttp, browser_harness, openai, quickjs
 from ruamel.yaml import YAML
 
-# Disponibiliza o código aos subprocessos do Hermes sem construir um wheel local.
+# Make the source available to Hermes subprocesses without building a local wheel.
 site_packages = Path(sysconfig.get_path("purelib"))
 (site_packages / "hermes-source.pth").write_text(sys.argv[1] + "\n", encoding="utf-8")
 PYTHON
 
-# O launcher upstream lê a identidade da release deste arquivo em árvores sem .git.
+# The upstream launcher reads the release identity from this file when .git is absent.
 cat >"$source/install-stamp.json" <<EOF
 {
   "schemaVersion": 2,

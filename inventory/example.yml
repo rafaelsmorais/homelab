@@ -1,17 +1,17 @@
 ---
-# Copie com 'make init'. Edite somente local/hosts.yml.
+# Run 'make init' and edit the private copy (local/hosts.yml by default).
 all:
   vars:
     pve_url: https://pve.example.invalid:8006
     pve_node: labnode
     pve_template_id: 9000
     pve_storage: local-lvm
-    # Opcional para CA privada. A validação TLS permanece ativa.
+    # Set this for a private CA. TLS verification stays enabled.
     # pve_ca_path: "{{ inventory_dir }}/ca.crt"
     pve_pubkey_file: "{{ inventory_dir }}/id_ed25519.pub"
 
-    # Orçamento de RAM (MiB) para a simulação local das duas VMs.
-    # Inclua em other todos os demais convidados do nó, inclusive parados.
+    # RAM budget for both VMs in MiB, used for the local capacity estimate.
+    # Include all other guests on the node in capacity_other_mib, even if they are stopped.
     capacity_total_mib: 8192
     capacity_reserve_mib: 2560
     capacity_other_mib: 0
@@ -36,8 +36,8 @@ all:
           agent_tools_providers: [codex, opencode, antigravity]
           hermes_enabled: false
           hermes_chromium: false
-    # Remova este grupo se quiser apenas a VM de agentes.
-    # "make provision" só cria agentes. Esta VM exige "make provision-services".
+    # Remove this group if you only need the agent VM.
+    # 'make provision' creates only agent VMs. Use 'make provision-services' for this VM.
     services:
       hosts:
         lab-services:

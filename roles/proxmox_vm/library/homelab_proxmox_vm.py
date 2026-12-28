@@ -1,5 +1,5 @@
 #!/usr/bin/python
-"""Provisionamento de uma VM Debian via API HTTPS do Proxmox VE."""
+"""Provision a Debian VM through the Proxmox VE HTTPS API."""
 
 import base64
 import http.client
@@ -66,7 +66,7 @@ def ler_chave_publica(caminho):
                 dados = base64.b64decode(chave, validate=True)
                 prefixo = len(tipo).to_bytes(4, "big") + tipo.encode("ascii")
                 if dados.startswith(prefixo) and len(dados) > len(prefixo):
-                    # O comentário pode conter dados locais e não faz parte da chave.
+                    # Strip the optional SSH key comment because it may contain local data.
                     return f"{tipo} {chave}"
     except (OSError, ValueError):
         pass
@@ -136,7 +136,7 @@ class ProxmoxAPI:
         if dados is not None:
             headers["Content-Type"] = "application/x-www-form-urlencoded"
             corpo = urlencode(dados)
-        # HTTPSConnection verifica TLS e não segue redirecionamentos nem usa proxies de ambiente.
+        # HTTPSConnection verifies TLS and ignores redirects and proxy environment variables.
         conexao = http.client.HTTPSConnection(self.host, self.porta, context=self.contexto, timeout=60)
         try:
             conexao.request(metodo, caminho, body=corpo, headers=headers)
@@ -156,7 +156,7 @@ class ProxmoxAPI:
 
 
 def mapa_propriedades(valor, padrao=None):
-    """Interpreta as opções de VM serializadas como valor,chave=valor."""
+    """Parse VM options stored in the value,key=value format."""
     exigir(isinstance(valor, str) and valor, "Propriedades da VM ausentes ou inválidas. Revise a configuração.")
     opcoes = {}
     for indice, item in enumerate(valor.split(",")):
@@ -174,7 +174,7 @@ def nic_net0(config):
            "É necessária uma única interface QEMU em net0. Revise a VM ou o template.")
     rede = mapa_propriedades(config["net0"], "model")
     if "model" not in rede:
-        # O Proxmox também serializa o par modelo/MAC como virtio=AA:BB:CC:DD:EE:FF.
+        # Proxmox can also store the model and MAC address as virtio=AA:BB:CC:DD:EE:FF.
         pares = [(chave, valor) for chave, valor in rede.items() if re.fullmatch(MAC, valor)]
         if len(pares) == 1:
             modelo, mac = pares[0]
@@ -225,7 +225,7 @@ def habilitado(valor):
 
 
 def numero_api(valor):
-    """Aceita inteiros JSON ou dígitos decimais de um plugin de armazenamento."""
+    """Accept JSON integers or strings of decimal digits from a storage plugin."""
     if type(valor) is int:
         return valor
     if isinstance(valor, str) and re.fullmatch(r"[0-9]{1,20}", valor):
@@ -265,7 +265,7 @@ class Provisionador:
             recursos[vmid] = item
             if vmid == self.id:
                 continue
-            # O nome em /cluster/resources pode vir de estatísticas com atraso.
+            # /cluster/resources can report a stale name if its statistics lag.
             rota = f"nodes/{item['node']}/{item['type']}/{vmid}/pending"
             chave = "name" if item["type"] == "qemu" else "hostname"
             padrao = f"vm{vmid}" if item["type"] == "qemu" else f"CT{vmid}"
@@ -392,7 +392,7 @@ class Provisionador:
         if config.get("ciuser") != self.params["vm_user"]:
             sensiveis["ciuser"] = self.params["vm_user"]
         if chave_atual != self.chave:
-            # Este campo requer percent-encoding dentro do próprio formulário HTTP.
+            # Percent-encode this field before encoding the HTTP form.
             sensiveis["sshkeys"] = quote(self.chave, safe="")
         if habilitado(config.get("ciupgrade", 1)):
             sensiveis["ciupgrade"] = 0
@@ -420,7 +420,7 @@ class Provisionador:
             self.acoes.append(operacao)
             return
         resposta = self.api.chamar(metodo, rota, operacao, dados=dados)
-        # Uma tarefa aceita pode ter alterado a VM mesmo que o UPID falhe depois.
+        # An accepted task may change the VM before its status shows a failure.
         self.acoes.append(operacao)
         if tarefa:
             self.aguardar_tarefa(resposta, operacao)

@@ -1,17 +1,65 @@
-# Provisionamento Debian no Proxmox VE
+# Proxmox VE provisioning
 
-A role `proxmox_vm` usa a API HTTPS do Proxmox a partir do controlador Linux. Use `ansible-core` 2.20 ou superior e Python compatível com essa versão. A role usa apenas a biblioteca padrão do Python e o suporte a módulos do Ansible. O play deve selecionar um grupo do inventário (`agents` ou `services`) e usar `connection: local`, `gather_facts: false`, `serial: 1` e execução sem elevação de privilégios no controlador.
+The `proxmox_vm` role creates full QEMU clones and configures their hardware and
+Cloud-Init through the Proxmox HTTPS API. Use the
+[pinned Ansible Core release](../requirements.txt) on a Linux controller. The module
+uses the Python standard library and Ansible module support.
 
-## Template, storage e rede
+The provisioning play selects `agents` or `services` and runs with `connection: local`,
+`gather_facts: false`, and `serial: 1`. Run it as an unprivileged controller user.
 
-- Prepare um template QEMU Debian desligado em `pve_node`, com Cloud-Init NoCloud funcional, boot pelo disco `scsi0` e uma unidade Cloud-Init. Use uma única NIC em `net0`, sem trunks, e desative `onboot` e `autostart` no template. Use uma imagem de nuvem Debian confiável e preparada para primeiro boot. Use apenas o disco de sistema e a mídia Cloud-Init. A role recusa discos de dados, ISOs extras, `cipassword`, `cicustom`, argumentos QEMU adicionais, scripts, mapeamentos VirtioFS e dispositivos PCI, USB, paralelos ou seriais do host. A console serial em modo `socket` é permitida. [Cloud-Init no manual do Proxmox](https://pve.proxmox.com/pve-docs/chapter-qm.html#qm_cloud_init)
-- Disponibilize `pve_storage` no mesmo nó, com suporte a imagens, clone completo e expansão. A API de conteúdo do storage deve informar o ID do proprietário dos volumes e o tamanho exato de `scsi0`. Use um backend que aceite o tamanho inteiro em GiB sem arredondamento adicional. A role compara os bytes do volume com `vm_disk_gib` e faz somente expansão com tamanho absoluto. O crescimento de partição e filesystem depende da imagem Debian, do Cloud-Init ou de manutenção dentro do convidado. [Armazenamento no manual do Proxmox](https://pve.proxmox.com/pve-docs/chapter-pvesm.html)
-- Prepare previamente bridge, VLAN, DHCP ou IP estático, DNS e regras de isolamento. A role configura apenas a NIC da VM, mantendo seu modelo e MAC e ativando `firewall=1` em `net0`. Confirme as regras externas, a política efetiva nos níveis aplicáveis e o isolamento de redes de gestão e demais redes restritas, incluindo IPv6 se habilitado. `pve_isolation_confirmed: true` registra a confirmação do operador. O bit da NIC por si só não ativa nem comprova essas políticas. [Firewall no manual do Proxmox](https://pve.proxmox.com/pve-docs/chapter-pve-firewall.html)
-- Reserve VMIDs e nomes antes do provisionamento. Execute um provisionador por vez e evite mudanças concorrentes nos guests, no template e nas ACLs. Mantenha os clones fora de HA e de automações externas de start. O Proxmox mede a disponibilidade do VMID no momento da consulta e protege a criação por VMID. As consultas de nomes em todo o cluster não oferecem uma reserva atômica. [API `nextid`](https://pve.proxmox.com/pve-docs/api-viewer/#/cluster/nextid), [implementação do clone](https://github.com/proxmox/qemu-server/blob/master/src/PVE/API2/Qemu.pm)
+## Template, storage, and network prerequisites
 
-## Criar o primeiro template quando ainda não houver um
+### Template
 
-Se já houver um template compatível, pule esta seção. Em um nó novo com Proxmox instalado, escolha uma bridge isolada existente, armazenamento habilitado para imagens e um VMID livre. O exemplo abaixo é uma preparação administrativa única na console do nó. Os playbooks seguintes usam a API. O exemplo segue o [procedimento oficial de Cloud-Init](https://github.com/proxmox/pve-docs/blob/master/qm-cloud-init.adoc) com uma [imagem oficial do Debian](https://cloud.debian.org/images/cloud/trixie/latest/).
+Use a stopped Debian 13 QEMU template on `pve_node` with Cloud-Init NoCloud, a system
+disk at `scsi0`, and one Cloud-Init drive. Set the boot order to `scsi0`, configure a
+single NIC at `net0` without VLAN trunks, and disable `onboot` and `autostart`. Start
+from a trusted cloud image prepared for first boot, without preexisting keys or
+profiles.
+
+The role rejects extra data disks or ISOs, `cipassword`, `cicustom`, custom QEMU
+arguments, hook scripts, VirtioFS mappings, and host PCI, USB, parallel, or serial
+devices. A serial console in `socket` mode is allowed.
+[Proxmox Cloud-Init documentation][proxmox-cloud-init-documentation]
+
+### Storage
+
+Make `pve_storage` available on the same node with support for VM images, full clones,
+and disk growth. The storage content API must report volume ownership by VMID and the
+exact byte size of `scsi0`. The target backend must accept exact whole-GiB sizes. The
+role compares the reported size against `vm_disk_gib` and expands the disk to an
+absolute size. Partition and filesystem growth depend on the Debian image, Cloud-Init,
+or maintenance inside the guest.
+[Proxmox storage documentation][proxmox-storage-documentation]
+
+### Network
+
+Prepare the bridge, VLAN, DHCP or static addressing, DNS, and firewall rules before
+provisioning. The role configures `net0`, preserves its model and MAC, and sets
+`firewall=1`. The NIC flag is one prerequisite for enforcement. Enable and verify the
+effective policies at the applicable levels outside the guest, including IPv6 if
+enabled. Record the operator's review with `pve_isolation_confirmed`. See
+[isolation checks](operations.md#isolation) and the
+[Proxmox firewall documentation][proxmox-firewall-documentation].
+
+### Clone identity
+
+Reserve unique VMIDs and names. Run one provisioner at a time and avoid concurrent edits
+to guests, the template, and ACLs. Keep clones out of HA and automatic start workflows.
+Proxmox checks VMID availability at query time and protects creation by VMID.
+Cluster-wide name checks provide no atomic reservation.
+[Proxmox VMID API][proxmox-vmid-api],
+[Proxmox clone implementation][proxmox-clone-implementation]
+
+## Bootstrap a Debian template
+
+Reuse an existing template if it meets the prerequisites above. To create the first
+template, use an administrative shell on the Proxmox node with Bash, `curl`, `awk`,
+`sha512sum`, and `qm`. Replace the example VMID, storage, and bridge with a free VMID,
+image-capable storage, and an existing isolated bridge. The bootstrap uses the
+[Proxmox Cloud-Init procedure][proxmox-cloud-init-procedure] and the
+[official Debian 13 amd64 cloud image][official-debian-13-amd64-cloud-image].
 
 ```bash
 (
@@ -35,44 +83,132 @@ Se já houver um template compatível, pule esta seção. Em um nó novo com Pro
 )
 ```
 
-Não inicialize o template para configurar contas ou instalar aplicações. Verifique o ID e a configuração resultantes antes de usar. Se uma etapa após `qm create` falhar, preserve a máquina incompleta desligada e revise o estado pela console. O diretório `latest` do Debian muda ao longo do tempo. Para repetir uma imagem exata, mantenha a imagem e a soma verificada em armazenamento privado, ou use um diretório de versão específico do Debian.
+The checksum must pass before `qm create` runs. In the Proxmox console, confirm that the
+chosen VMID now points to a stopped QEMU template with the imported disk at `scsi0`,
+Cloud-Init at `ide2`, the expected `net0`, and the serial console in socket mode. Leave
+the template unbooted so the clone can complete first boot.
 
-O Proxmox [gera o campo `user` para `ciuser`](https://github.com/proxmox/qemu-server/blob/master/src/PVE/QemuServer/Cloudinit.pm). Em algumas versões do Cloud-Init ele produz um [status 2](https://docs.cloud-init.io/en/latest/explanation/return_codes.html) por obsolescência. A role aceita esse aviso específico quando o boot terminou e não há outros erros. Qualquer outro aviso exige inspeção.
+If a step after `qm create` fails, leave the incomplete VM stopped and inspect its
+configuration and imported volumes before resuming. Avoid rerunning the whole block
+against the same VMID until you have reviewed that state.
 
-## Inventário e credenciais
+Debian updates the `latest` directory over time. For repeatable builds, retain the
+verified image and checksum or select a versioned Debian image directory.
 
-| Onde | Variáveis |
+## Inventory and credentials
+
+Use the [example inventory](../inventory/example.yml) with the
+[installation guide](installation.md).
+
+| Purpose | Inventory variables |
 | --- | --- |
-| Configuração do Proxmox | `pve_url` é a origem HTTPS, por exemplo `https://pve.example.invalid:8006`. `pve_node` é o nó. `pve_template_id` é o VMID inteiro do template. `pve_storage` é o storage de destino. |
-| Arquivos do controlador | `pve_pubkey_file` aponta para um arquivo absoluto com uma única chave pública OpenSSH. `pve_ca_path` pode apontar para um bundle PEM absoluto adicional para a CA privada. A origem deve apresentar certificado válido para o hostname usado em `pve_url`. |
-| Identidade da VM | `inventory_hostname` fornece o rótulo DNS simples da VM. `ansible_user` fornece o usuário do Cloud-Init. `vm_id` é o VMID inteiro reservado. |
-| Hardware | `vm_cores`, `vm_memory_mib` e `vm_disk_gib` são inteiros YAML. A VM usa um socket. `vm_cpu` indica o modelo de CPU e tem padrão `host`. |
-| Rede | `vm_bridge`, `vm_ipconfig` no formato `ip=dhcp` ou `ip=IPv4/CIDR,gw=IPv4`, e `vm_vlan` opcional como inteiro de 1 a 4094. A ausência de `vm_vlan` configura a NIC sem tag explícita. |
-| Start | `pve_start` e `pve_isolation_confirmed` são booleanos YAML, ambos com padrão `false`. Ligue a VM pela role somente após a confirmação do isolamento e com os dois valores em `true`. |
+| Proxmox endpoint | `pve_url` is the HTTPS origin, such as `https://pve.example.invalid:8006`. `pve_node` is the node name, `pve_template_id` is the integer template VMID, and `pve_storage` is the target storage. |
+| Controller files | `pve_pubkey_file` is an absolute path to a file containing one OpenSSH public key. `pve_ca_path` is an optional absolute path to an additional PEM CA bundle. |
+| VM identity | `inventory_hostname` becomes the single DNS label for the VM. `ansible_user` becomes the non-root Cloud-Init user. `vm_id` is the reserved integer VMID. |
+| Hardware | `vm_cores`, `vm_memory_mib`, and `vm_disk_gib` are YAML integers. The VM uses one CPU socket. `vm_cpu` defaults to `host`. |
+| Network | `vm_bridge` selects the bridge. `vm_ipconfig` accepts `ip=dhcp` or `ip=IPv4/CIDR,gw=IPv4`. The role sets an explicit VLAN tag only when `vm_vlan` is an integer from 1 to 4094. |
+| Start | `pve_isolation_confirmed` is a YAML boolean that must be set for each guest. Keep it `false` until you review isolation. The role defaults `pve_start` to `false`. A start requires both values to be `true`. |
 
-Injete `PVE_API_TOKEN` no ambiente do processo Ansible a partir do armazenamento de segredos do operador. O valor completo tem o formato `USER@REALM!ID=SECRET`, com o prefixo de autenticação gerado pelo módulo. Use uma identidade dedicada e um token com separação de privilégios. Confira as permissões efetivas do usuário e do token. O controlador verifica a identidade do servidor via TLS e aceita respostas diretamente do endpoint configurado. A role envia somente a chave pública sem seu comentário ao Cloud-Init e define `ciupgrade=0` para desabilitar a atualização automática no primeiro boot. [API do Proxmox](https://pve.proxmox.com/wiki/Proxmox_VE_API), [tokens e permissões](https://pve.proxmox.com/pve-docs/chapter-pveum.html#pveum_tokens)
+Use a dedicated Proxmox identity with a privilege-separated API token. Store the secret
+in a vault when you create it and pass the full value in `USER@REALM!ID=SECRET` format
+to the Ansible process through `PVE_API_TOKEN`. The module adds the authentication
+prefix.
 
-| Escopo | Privilégios usados |
+The module verifies TLS directly against the configured endpoint. Use a name or IP
+covered by the API certificate. To trust the cluster CA, retrieve
+`/etc/pve/pve-root-ca.pem` through a verified administrative channel, save the public
+certificate as `local/ca.crt`, and set `pve_ca_path` in the inventory.
+[Proxmox API](https://pve.proxmox.com/wiki/Proxmox_VE_API),
+[Proxmox API tokens and permissions][proxmox-api-tokens-and-permissions]
+
+The role sends the public key to Cloud-Init with its comment removed and sets
+`ciupgrade=0` to disable automatic package upgrades at first boot. Proxmox generates the
+Cloud-Init `user` field from `ciuser`. Some Cloud-Init versions report exit code 2 for
+the legacy string form of that field. The guest role accepts that specific deprecation
+when Cloud-Init reports completion and it is the only warning. Investigate any other
+warning or error from the guest console.
+[Proxmox Cloud-Init implementation][proxmox-cloud-init-implementation],
+[Cloud-Init exit codes][cloud-init-exit-codes]
+
+## API permissions
+
+Apply the ACLs to the dedicated user and the privilege-separated token. In Proxmox
+administration, check the token's effective permissions on each path. Scope write access
+to the listed template, reserved VMIDs, storage, and network resources used by the role.
+
+| ACL scope | Privileges |
 | --- | --- |
-| `/vms`, com propagação | `VM.Audit` para listar VMs e contêineres e consultar nomes atuais e pendentes. Garanta visibilidade de todos os guests, inclusive nos outros nós e onde existam ACLs específicas. Uma leitura indisponível interrompe o provisionamento. Esse privilégio permite que a identidade leia configurações de outros guests, então reserve-o à identidade do provisionador. |
-| `/vms/<template>` | `VM.Clone`, além de `VM.Config.Disk` para que o storage exponha o volume de origem na consulta de conteúdo. |
-| `/vms/<vm_id>` | `VM.Allocate`, `VM.Config.CPU`, `VM.Config.Memory`, `VM.Config.Network`, `VM.Config.Options`, `VM.Config.Cloudinit` e `VM.Config.Disk`. Conceda `VM.PowerMgmt` somente aos destinos autorizados para start. |
-| `/storage/<storage>` | `Datastore.Audit` nos storages verificados e `Datastore.AllocateSpace` nos storages exigidos pelo clone e pela expansão. Inclua os storages do template usados pelo clone. |
-| Bridges, vnets e VLANs aplicáveis | `SDN.Use` conforme o escopo de rede definido no Proxmox, inclusive a bridge herdada do template quando houver. |
+| `/vms` with propagation | `VM.Audit` to list all VMs and containers and read current and pending names across the cluster, including guests with their own ACLs. A failed read stops provisioning. This grant exposes other guest configurations to the provisioning identity. |
+| `/vms/<template>` | `VM.Clone` for cloning and `VM.Config.Disk` so the storage content API exposes the source volume. |
+| `/vms/<vm_id>` | `VM.Allocate`, `VM.Config.CPU`, `VM.Config.Memory`, `VM.Config.Network`, `VM.Config.Options`, `VM.Config.Cloudinit`, and `VM.Config.Disk`. Grant `VM.PowerMgmt` only to IDs the token may start. |
+| `/storage/<storage>` | `Datastore.Audit` on the storages the role checks and `Datastore.AllocateSpace` on the storages needed for cloning and resizing. Include source storage used by the clone. |
+| Applicable bridges, VNets, and VLANs | `SDN.Use` at the applicable Proxmox network paths, including the inherited template bridge when required. |
 
-As permissões de escrita devem ficar nos IDs reservados e nos recursos de storage e rede usados pela role. `VM.Allocate` também autoriza operações destrutivas na API nos IDs concedidos, embora a role não as invoque. O token acompanha as próprias tarefas pelo UPID. [Catálogo da API](https://pve.proxmox.com/pve-docs/api-viewer/), [permissões de volumes no código do Proxmox](https://github.com/proxmox/pve-storage/blob/master/src/PVE/Storage.pm), [tarefas do Proxmox](https://github.com/proxmox/pve-manager/blob/master/PVE/API2/Tasks.pm)
+The tested setup used Proxmox VE 9.3.1, a user in the `pve` realm, a privilege-separated
+token, and LVM-thin. Both identities received the listed ACLs. The template and target
+roles also included `VM.Audit` explicitly. The untagged Linux bridges used
+`/sdn/zones/localnetwork/vmbr10` and `/sdn/zones/localnetwork/vmbr20`. Use the paths for
+your network.
 
-### Conferir a identidade de provisionamento
+`VM.Allocate` also authorizes destructive API operations on the granted IDs. The token
+can follow its own tasks by UPID.
+[Proxmox API viewer](https://pve.proxmox.com/pve-docs/api-viewer/),
+[Proxmox storage permission checks][proxmox-storage-permission-checks],
+[Proxmox task API implementation][proxmox-task-api-implementation]
 
-No ensaio em Proxmox VE 9.3.1, o controlador usou um usuário do realm `pve` e um token com separação de privilégios. Tanto o usuário quanto o token receberam as ACLs da tabela. O privilégio `VM.Audit` também foi mantido nos papéis específicos do template e dos destinos. Para bridges Linux locais sem VLAN, os caminhos usados foram `/sdn/zones/localnetwork/vmbr10` e `/sdn/zones/localnetwork/vmbr20`. Use os caminhos do seu ambiente. Inclua só os recursos que pretende usar.
+## Expected results and recovery
 
-Revise na administração do Proxmox as permissões efetivas do token nos caminhos citados. Guarde o segredo ao criá-lo em um cofre. Para usar a CA do cluster, obtenha `/etc/pve/pve-root-ca.pem` por um canal administrativo verificado, salve a cópia pública como `local/ca.crt` e habilite `pve_ca_path` no inventário. Use no endereço do Proxmox um nome ou IP que conste no certificado apresentado pela API.
+1. **Plan.** Check capacity, VMID and name reservations, and network configuration
+   before running the [installation workflow](installation.md). `make plan` runs Ansible
+   with `--check`, reads the live API using the token, and predicts changes. Validate
+   write permissions and real capacity separately. In the Proxmox VE 9.3.1 test, check
+   mode succeeded for a VMID where the subsequent clone returned HTTP 403.
+2. **Provision.** Before the first API batch, the controller validates the selected
+   group, the existence of the public key and optional CA files, and isolation
+   confirmations for a start. API writes run in sequence, so earlier VMs may be
+   configured when a later VM fails. Provisioning creates a full clone and prepares it
+   while stopped with automatic start disabled. Its description records clone identity
+   and preparation state. Preserve that description.
+3. **Start.** Power on the prepared clone after reviewing isolation. The API confirms
+   when the VM is running. Check Cloud-Init and SSH separately after boot. The
+   `services` workflow ends at the API. The SSH configuration and verification playbooks
+   target only `agents`. Reapplying the same provisioning or start command to a matching
+   VM should report no changes. An existing running VM stays running when `pve_start` is
+   `false` and its configuration matches.
+4. **Recover.** After a timeout or API error, check the Proxmox task history for clone,
+   disk expansion, and start. Each successful task reports `exitstatus=OK`. Wait for
+   locks to clear, fix the cause, and reapply. A complete clone with the expected
+   management description can resume configuration. Inspect the Proxmox console if the
+   VMID points to an unmarked VM, a temporary clone configuration, or a VM started
+   before preparation finished. The role rejects these cases and leaves the guest in
+   place.
+5. **Reapply.** For a stopped, managed VM the role can change CPU and RAM, disable
+   automatic start, or grow `scsi0`. Resolve pending Proxmox changes before reapplying.
+   Changes to networking, the Cloud-Init user, or the public key after preparation need
+   manual review of the inventory and guest. The role rejects hardware changes on a
+   running VM, changes to storage location, and disk shrinkage.
 
-## Execução e recuperação
+## Test provisioning locally
 
-1. Confira a capacidade do nó, as reservas de VMID e nome e as configurações de rede. Use `--check` para validar as leituras e prever ações. O check mode consulta a API real com o token e omite todas as escritas. Ele não testa as ACLs de escrita nem reserva capacidade.
-2. O controlador confere o grupo completo antes do primeiro lote, inclusive as confirmações de isolamento para o start e a existência dos arquivos de chave pública e CA. As escritas são sequenciais e não formam uma transação. Um erro de API em uma VM pode deixar as anteriores já configuradas. Execute com `pve_start: false` para clonar e configurar a VM desligada. `onboot` permanece desativado. A descrição registra a identidade do clone e o estado da preparação. Preserve essa descrição como metadado de gestão. O start usa a VM já preparada quando solicitado posteriormente.
-3. Se o Ansible falhar ou expirar durante uma tarefa, consulte o histórico do Proxmox. O clone, a expansão e o start devem terminar com `exitstatus=OK`. Aguarde a liberação de locks, corrija a causa da falha e reaplique. Um clone completo com a marca intacta pode retomar a configuração. Se o VMID estiver ocupado por uma VM sem a marca exata, ou por uma configuração temporária de clone, investigue manualmente antes de reutilizá-lo. A role nunca adota ou remove um guest nessas condições.
-4. Em VM parada e gerenciada, a reaplicação pode ajustar CPU, RAM, autostart e expandir `scsi0`. Mudanças de rede, usuário e chave após a preparação exigem revisão e ajuste manual do inventário e do convidado. A role recusa configuração pendente, alterações de hardware com a VM ligada, troca de storage e redução de disco. Com `pve_start: false`, uma VM existente que já está ligada mantém seu estado. A role não executa tarefas por SSH nem instala serviços no convidado.
+Run the simulated provisioning tests on the controller from the repository root.
 
-Para rodar os testes com API simulada, use `python -m unittest discover -s tests -p 'test_proxmox*.py'`. Os testes usam dados fictícios. O boot Debian, a conectividade e as ACLs efetivas precisam ser verificados no ambiente de implantação autorizado.
+```sh
+.venv/bin/python -m unittest discover -s tests -p 'test_proxmox*.py'
+```
+
+These tests use synthetic data. Verify Debian boot, connectivity, storage behavior, and
+effective ACLs for each deployment. See the
+[implementation plan](implementation-plan.md) for the recorded tests and pilot checks.
+
+[proxmox-cloud-init-documentation]: https://pve.proxmox.com/pve-docs/chapter-qm.html#qm_cloud_init
+[proxmox-storage-documentation]: https://pve.proxmox.com/pve-docs/chapter-pvesm.html
+[proxmox-firewall-documentation]: https://pve.proxmox.com/pve-docs/chapter-pve-firewall.html
+[proxmox-vmid-api]: https://pve.proxmox.com/pve-docs/api-viewer/#/cluster/nextid
+[proxmox-clone-implementation]: https://github.com/proxmox/qemu-server/blob/master/src/PVE/API2/Qemu.pm
+[proxmox-cloud-init-procedure]: https://github.com/proxmox/pve-docs/blob/master/qm-cloud-init.adoc
+[official-debian-13-amd64-cloud-image]: https://cloud.debian.org/images/cloud/trixie/latest/
+[proxmox-api-tokens-and-permissions]: https://pve.proxmox.com/pve-docs/chapter-pveum.html#pveum_tokens
+[proxmox-cloud-init-implementation]: https://github.com/proxmox/qemu-server/blob/master/src/PVE/QemuServer/Cloudinit.pm
+[cloud-init-exit-codes]: https://docs.cloud-init.io/en/latest/explanation/return_codes.html
+[proxmox-storage-permission-checks]: https://github.com/proxmox/pve-storage/blob/master/src/PVE/Storage.pm
+[proxmox-task-api-implementation]: https://github.com/proxmox/pve-manager/blob/master/PVE/API2/Tasks.pm

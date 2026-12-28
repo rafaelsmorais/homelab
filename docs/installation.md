@@ -10,6 +10,8 @@ verification.
 Use Python 3.12–3.14 with `venv` and `pip`, GNU Make, an OpenSSH client and
 Bash. The `openssl` command enables the loopback HTTPS tests. The initial setup
 needs access to the Python packages in [requirements.txt](../requirements.txt).
+If `python3` points to another version, select a supported interpreter with
+`make PYTHON=python3.12 setup` in place of the first command below.
 
 ```sh
 make setup
@@ -43,11 +45,15 @@ both key paths are free.
 ssh-keygen -t ed25519 -f local/id_ed25519 -C homelab
 ```
 
-Keep the private key on the controller. If the key has a passphrase, load it
-into your local SSH agent with `ssh-add local/id_ed25519`. The API receives
-only the public key. SSH agent forwarding stays off.
+Keep the private key on the controller. If it has a passphrase, load it into
+your local SSH agent with `ssh-add local/id_ed25519`. The API receives only
+the public key. SSH agent forwarding stays off.
 
-Edit `local/hosts.yml`. Keep `pve_isolation_confirmed: false` on every new VM.
+For `local/pilot/hosts.yml`, use `local/pilot/id_ed25519` in both commands.
+The example resolves both key paths relative to the inventory directory.
+
+Edit the selected inventory (`local/hosts.yml` by default).
+Keep `pve_isolation_confirmed: false` on every new VM.
 
 | Section | Set or check |
 | --- | --- |

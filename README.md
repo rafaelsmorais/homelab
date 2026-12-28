@@ -30,6 +30,10 @@ use synthetic data and a loopback server. `make init` copies the
 [example inventory](inventory/example.yml) to `local/hosts.yml` once and
 preserves an existing file. No credentials or live hosts are needed.
 
+Expect the test suite to report `OK` and the Ansible recap to show
+`failed=0` and `unreachable=0`. Task names and some runtime messages are
+in Portuguese.
+
 **[Install the homelab](docs/installation.md)** when you have an existing node,
 a Debian 13 Cloud-Init template and a network isolated from management systems.
 The agent VM needs an x86-64 CPU with AVX2. Start with `make help` for the

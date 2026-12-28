@@ -129,9 +129,15 @@ still use them, so monitor disk usage. See the [agent tools](agent-tools.md) and
 
 ## Rebuild an agent VM
 
-1. Back up projects, unpushed and uncommitted work, untracked files, conversations, and
-   settings to protected storage outside the VM. Pause processes that write those files
-   or use a consistent export. Test restoring the backup in isolation. Backup and
+**If you suspect compromise, isolate the old VM before starting.** Block
+its network access outside the guest and revoke exposed credentials from a
+trusted workstation. Use fresh identities and a trusted backup. Exclude
+executables and credentials from the suspect VM.
+
+1. For a routine rebuild, back up projects, unpushed commits, uncommitted
+   changes, untracked files, conversations and settings to protected storage
+   outside the VM. Pause processes that write to these files or use a
+   consistent export. Test restoring the backup in isolation. Backup and
    restore are manual steps.
 2. Keep the previous VM available for recovery. Prepare a separate private inventory
    with a new VMID, hostname, SSH destination, and dedicated key. Budget for both VMs if
@@ -146,14 +152,11 @@ still use them, so monitor disk usage. See the [agent tools](agent-tools.md) and
    make INVENTORY=local/rebuild/hosts.yml plan
    ```
 
-4. Restore only reviewed data and sign in to providers again. Give the replacement its
-   own VPN identity and agent sessions. Run a disposable task and compare restored
-   projects and local changes with the backup before retiring the old VM. See the
-   [removal guide](removal.md) for the separate administrative cleanup.
-5. If you suspect compromise, isolate the old VM at the network boundary before
-   proceeding. Revoke exposed credentials from a trusted workstation and use fresh
-   identities. Restore from trusted backups and exclude executables and credentials from
-   the suspect VM.
+4. Restore only reviewed data and sign in to providers again. Start fresh agent
+   sessions. If you use a VPN, give the replacement its own identity.
+5. Run a disposable task and compare restored projects and local changes with
+   the backup before retiring the old VM. Follow the [removal guide](removal.md)
+   for the separate administrative cleanup.
 
 The [documented rebuild rehearsal](implementation-plan.md#what-has-been-verified) used a
 fresh repository checkout and restored a sample project while preserving the previous

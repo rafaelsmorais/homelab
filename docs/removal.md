@@ -77,12 +77,17 @@ access to their issuers.
    Remove the role-owned `~/.config/systemd/user/t3code.service` and run
    `systemctl --user daemon-reload`. Remove only the `agent_tools` managed
    block from `~/.t3/service.env`. Preserve other settings.
-3. After checking that no processes use them, remove the managed releases
-   in `~/.local/share/agent-tools/` and the Hermes launcher and runtimes
-   under `~/.local/share/hermes-ansible/`. **The latter also contains
-   `profile/` by default.** Preserve that profile, any custom `HERMES_HOME`,
-   `~/.t3/` and provider data unless their deletion is separately authorized.
-4. Have the guest administrator review `/etc/t3code/policy.json`, systemd
+3. Once no processes use them, remove the managed releases and their links
+   under `~/.local/share/agent-tools/`. Preserve `~/.t3/` and provider data
+   unless their deletion is separately authorized.
+4. If Hermes was installed, inspect `~/.local/share/hermes-ansible/`.
+   **Keep the default `profile/` directory and any custom `HERMES_HOME`.**
+   Confirm that no installer or Hermes process is running. Identify each
+   release symlink's `runtime.*` target inside this directory before removing
+   the link and its target. Remove the managed `hermes` launcher and
+   `install.lock`. If Chromium was enabled, also remove the role's
+   `browser/config.yaml` and remove `browser/` only if empty.
+5. Have the guest administrator review `/etc/t3code/policy.json`, systemd
    lingering and packages such as Chromium. Restore prior settings only with
    evidence of their previous values. Leave shared policies, system packages
    and other users' services intact.
@@ -117,16 +122,16 @@ ownership is unclear, stop at the inspection step.
    inventory outside active paths and retain a private record of surviving
    VMs. A later provision or start can recreate a listed VM.
 4. **Shut down gracefully.** Use **Shutdown** in Proxmox or run
-   `qm shutdown "$VMID"` on the node. Wait for success and confirm
+   [`qm shutdown "$VMID"`][qm-shutdown] on the node. Wait for success and confirm
    `qm status "$VMID"` reports `stopped`. If shutdown hangs, investigate
    from the console. At this point you can still restart the VM if you
    need to roll back.
 5. **Delete only the approved VM.** Recheck identity and the disk list, then
-   use **Remove** on that VM in Proxmox or run `qm destroy "$VMID"` on the
-   node. Leave purge and unreferenced-disk options off unless their extra
-   scope was reviewed and authorized. The
-   [Proxmox VM command reference][proxmox-vm-command-reference]
-   describes the effects of shutdown, destruction and the optional flags.
+   use **Remove** on that VM in Proxmox or run [`qm destroy "$VMID"`][qm-destroy]
+   on the node. Leave these options off unless separately authorized.
+   `--purge` also removes references from jobs and HA configuration.
+   `--destroy-unreferenced-disks` also deletes other disks matching the
+   VMID across enabled storage.
 6. **Verify the result.** Check the completed task and confirm the VM is
    absent. Verify that the source template, other guests, shared storage,
    networks and independent backups remain available. Review leftover job
@@ -154,5 +159,6 @@ backup and follow the [rebuild procedure](operations.md#rebuild-an-agent-vm).
   private inventory, keys, backups and any uncommitted work you still need.
 
 [systemd-commands]: https://www.freedesktop.org/software/systemd/man/latest/systemctl.html
-[proxmox-vm-command-reference]: https://github.com/proxmox/pve-docs/blob/master/generated/qm.1-synopsis.adoc
-[proxmox-api-token]: https://github.com/proxmox/pve-docs/blob/master/generated/pveum.1-synopsis.adoc
+[qm-shutdown]: https://pve.proxmox.com/pve-docs/qm.1.html#cli_qm_shutdown
+[qm-destroy]: https://pve.proxmox.com/pve-docs/qm.1.html#cli_qm_destroy
+[proxmox-api-token]: https://pve.proxmox.com/pve-docs/pveum.1.html#cli_pveum_user_token_delete

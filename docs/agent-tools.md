@@ -74,8 +74,10 @@ follow the instructions for [Codex](https://t3.codes/docs/providers-codex),
 [Antigravity](https://t3.codes/docs/providers-antigravity) on the VM.
 
 For standalone use with collected guest facts, import the `agent_tools` role with
-`tasks_from: verify`. Its live service and release checks run in normal mode. The
-preview performs its own read-only probes to decide what needs to change.
+`tasks_from: verify`. In Ansible check mode (`--check`), this entry point validates
+prerequisites but skips the release and running service checks. Run `make verify`
+for the full checks. The `make preview-agents` target uses separate read-only
+probes to predict changes.
 
 ## Tested releases and the archive cache
 

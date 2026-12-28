@@ -122,9 +122,15 @@ Verify the host fingerprint through a trusted channel before accepting it.
 Confirm that the guest hostname and account match the inventory and
 `sudo -kn id -u` returns `0`. Confirm the intended network restrictions.
 
-Use a dedicated guest. The apply step installs packages and tools, replaces
-`/etc/t3code/policy.json` and enables the T3 user service. If reusing an
-existing guest, back up its policy and user unit before applying.
+Use a dedicated guest. The `make agents` step installs packages and tools
+and configures T3. If reusing a guest, back up existing copies of the files
+below first. Here `~` refers to the managed SSH user's home.
+
+| Guest file | What `make agents` changes |
+| --- | --- |
+| `/etc/t3code/policy.json` | Replaces the machine policy to disable T3 Connect. |
+| `~/.config/systemd/user/t3code.service` | Installs the user unit, enables it and starts T3. |
+| `~/.t3/service.env` | Updates the `agent_tools` block for local access and sets file permissions to `0600`. |
 
 Back on the controller, run each command separately. Review the preview
 before applying. These steps use SSH and do not need the Proxmox token.

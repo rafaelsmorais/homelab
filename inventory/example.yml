@@ -1,0 +1,53 @@
+---
+# Copie com 'make init'. Edite somente local/hosts.yml.
+all:
+  vars:
+    pve_url: https://pve.example.invalid:8006
+    pve_node: labnode
+    pve_template_id: 9000
+    pve_storage: local-lvm
+    # Opcional para CA privada. A validação TLS permanece ativa.
+    # pve_ca_path: "{{ inventory_dir }}/ca.crt"
+    pve_pubkey_file: "{{ inventory_dir }}/id_ed25519.pub"
+
+    # Orçamento de RAM (MiB) para a simulação local das duas VMs.
+    # Inclua em other todos os demais convidados do nó, inclusive parados.
+    capacity_total_mib: 8192
+    capacity_reserve_mib: 2560
+    capacity_other_mib: 0
+
+  children:
+    agents:
+      vars:
+        ansible_ssh_private_key_file: "{{ inventory_dir }}/id_ed25519"
+      hosts:
+        lab-agents:
+          ansible_host: agents.example.invalid
+          ansible_user: agent
+          pve_isolation_confirmed: false
+          vm_id: 210
+          vm_cores: 2
+          vm_memory_mib: 2560
+          vm_disk_gib: 48
+          vm_cpu: host
+          vm_bridge: vmbr10
+          # vm_vlan: 110
+          vm_ipconfig: ip=dhcp
+          agent_tools_providers: [codex, opencode, antigravity]
+          hermes_enabled: false
+          hermes_chromium: false
+    # Remova este grupo se quiser apenas a VM de agentes.
+    # "make provision" só cria agentes. Esta VM exige "make provision-services".
+    services:
+      hosts:
+        lab-services:
+          ansible_host: services.example.invalid
+          ansible_user: operator
+          pve_isolation_confirmed: false
+          vm_id: 211
+          vm_cores: 2
+          vm_memory_mib: 2048
+          vm_disk_gib: 32
+          vm_cpu: host
+          vm_bridge: vmbr20
+          vm_ipconfig: ip=dhcp

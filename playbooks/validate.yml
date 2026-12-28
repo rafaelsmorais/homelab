@@ -1,0 +1,89 @@
+---
+- name: Validar inventário no controlador sem abrir conexões
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    lab_agents: "{{ groups.get('agents', []) }}"
+    lab_services: "{{ groups.get('services', []) }}"
+    lab_guests: "{{ lab_agents + lab_services }}"
+    lab_config: "{{ lab_guests | map('extract', hostvars) | list }}"
+  tasks:
+    - name: Conferir a separação dos grupos
+      ansible.builtin.assert:
+        that:
+          - lab_agents | length > 0
+          - lab_agents | intersect(lab_services) | length == 0
+          - lab_guests | difference(groups['all']) | length == 0
+          - groups['all'] | difference(lab_guests) | length == 0
+          - "'localhost' not in lab_guests"
+        fail_msg: Use o grupo agents e, opcionalmente, services. Cada VM deve pertencer a apenas um deles.
+
+    - name: Conferir a identidade e os recursos das VMs
+      ansible.builtin.assert:
+        that:
+          - item is match('^[a-z][a-z0-9-]{0,61}[a-z0-9]$')
+          - vm.ansible_host is string and vm.ansible_host | length > 0
+          - vm.ansible_user is match('^[a-z_][a-z0-9_-]{0,30}$') and vm.ansible_user != 'root'
+          - vm.vm_id is integer and 100 <= vm.vm_id <= 999999999
+          - vm.pve_template_id is integer and 100 <= vm.pve_template_id <= 999999999 and vm.pve_template_id != vm.vm_id
+          - vm.vm_cores is integer and vm.vm_cores > 0
+          - vm.vm_memory_mib is integer and vm.vm_memory_mib > 0
+          - vm.vm_disk_gib is integer and vm.vm_disk_gib > 0
+          - vm.vm_bridge is string and vm.vm_bridge | length > 0
+          - vm.vm_ipconfig is string and vm.vm_ipconfig | length > 0
+          - vm.pve_isolation_confirmed is boolean
+          - vm.pve_start | default(false) is boolean
+          - vm.pve_url is match('^https://[^/@?# ]+/?$')
+          - vm.pve_node is string and vm.pve_node | length > 0
+          - vm.pve_storage is string and vm.pve_storage | length > 0
+          - vm.pve_pubkey_file is string and vm.pve_pubkey_file is match('^/')
+          - vm.vm_vlan is not defined or (vm.vm_vlan is integer and 1 <= vm.vm_vlan <= 4094)
+          - vm.hermes_enabled | default(false) is boolean
+          - vm.hermes_chromium | default(false) is boolean
+          - not (vm.hermes_chromium | default(false)) or (vm.hermes_enabled | default(false))
+          - vm.agent_tools_providers | default([]) | type_debug == 'list'
+          - vm.agent_tools_providers | default([]) | unique | length == vm.agent_tools_providers | default([]) | length
+          - vm.agent_tools_providers | default([]) | difference(['codex', 'opencode', 'antigravity']) | length == 0
+        fail_msg: "Conferir a entrada '{{ item }}' em relação ao exemplo."
+        quiet: true
+      vars:
+        vm: "{{ hostvars[item] }}"
+      loop: "{{ lab_guests }}"
+
+    - name: Impedir colisões e manter um único nó e template por inventário
+      ansible.builtin.assert:
+        that:
+          - lab_config | map(attribute='vm_id') | unique | length == lab_guests | length
+          - lab_config | map(attribute='ansible_host') | unique | length == lab_guests | length
+          - lab_config | map(attribute='pve_node') | unique | length == 1
+          - lab_config | map(attribute='pve_url') | unique | length == 1
+          - lab_config | map(attribute='pve_template_id') | unique | length == 1
+          - lab_config | map(attribute='pve_storage') | unique | length == 1
+        fail_msg: Confira se os VMIDs e destinos SSH são únicos e se todas as VMs usam a mesma infraestrutura.
+
+    - name: Conferir o orçamento declarado de RAM
+      ansible.builtin.assert:
+        that:
+          - capacity_total_mib is integer and capacity_total_mib > 0
+          - capacity_reserve_mib is integer and capacity_reserve_mib > 0
+          - capacity_other_mib is integer and capacity_other_mib >= 0
+          - capacity_free_mib >= 0
+        success_msg: >-
+          Projeção do inventário (MiB). VMs {{ capacity_requested_mib }},
+          outros {{ capacity_other_mib }}, reserva {{ capacity_reserve_mib }},
+          saldo {{ capacity_free_mib }}. Confira o consumo real antes de ligar.
+        fail_msg: >-
+          Confira capacity_total_mib, capacity_other_mib e capacity_reserve_mib em all.vars.
+          A soma dos limites precisa caber no nó com a reserva do host.
+      vars:
+        capacity_requested_mib: "{{ lab_config | map(attribute='vm_memory_mib') | sum }}"
+        capacity_free_mib: "{{ capacity_total_mib - capacity_reserve_mib - capacity_other_mib - capacity_requested_mib }}"
+
+    - name: Recusar uma solicitação para um grupo ausente
+      ansible.builtin.assert:
+        that:
+          - lab_target in ['agents', 'services']
+          - groups.get(lab_target, []) | length > 0
+      when: lab_target is defined

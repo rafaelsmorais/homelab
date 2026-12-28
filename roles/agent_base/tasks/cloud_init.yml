@@ -1,0 +1,26 @@
+---
+- name: Aguardar o término do Cloud-Init
+  ansible.builtin.command: cloud-init status --wait --format json
+  register: agent_base_cloud
+  changed_when: false
+  failed_when: false
+  no_log: true
+  check_mode: false
+  timeout: 300
+
+- name: Aceitar somente inicialização limpa ou o aviso conhecido do ciuser do Proxmox
+  vars:
+    agent_base_report: "{{ agent_base_cloud.stdout | default('{}', true) | from_json }}"
+    agent_base_warnings: "{{ agent_base_report.recoverable_errors | default({}) }}"
+    agent_base_deprecated: "{{ agent_base_warnings.get('DEPRECATED', []) }}"
+    agent_base_ciuser: "^'user' of type string is deprecated "
+  ansible.builtin.assert:
+    that:
+      - agent_base_cloud.rc in [0, 2]
+      - agent_base_report.status | default('') == 'done'
+      - agent_base_report.errors | default([]) == []
+      - agent_base_warnings.keys() | list | difference(['DEPRECATED']) | length == 0
+      - agent_base_deprecated | reject('match', agent_base_ciuser) | list | length == 0
+      - agent_base_cloud.rc == 0 or agent_base_deprecated | length > 0
+    fail_msg: Confira cloud-init status --long na console do clone antes de prosseguir.
+    quiet: true

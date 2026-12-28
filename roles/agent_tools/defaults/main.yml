@@ -1,0 +1,7 @@
+---
+agent_tools_providers:
+  - codex
+  - opencode
+  - antigravity
+
+agent_tools_cache_dir: ""

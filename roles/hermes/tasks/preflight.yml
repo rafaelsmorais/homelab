@@ -1,0 +1,32 @@
+---
+- name: Conferir a plataforma e o usuário do Hermes
+  ansible.builtin.assert:
+    that:
+      - ansible_version.full is version('2.20', '>=')
+      - ansible_facts.distribution == 'Debian'
+      - ansible_facts.distribution_major_version == '13'
+      - ansible_facts.architecture == 'x86_64'
+      - ansible_user is defined
+      - ansible_facts.user_id == ansible_user
+      - ansible_facts.user_uid | int != 0
+      - ansible_facts.user_dir is match('^/.+')
+    fail_msg: >-
+      Use Ansible Core 2.20+ em Debian 13 amd64 com gather_facts: true,
+      ansible_user definido e a conexão sem become global.
+
+- name: Inspecionar o comando Hermes do usuário
+  ansible.builtin.stat:
+    path: "{{ _hermes_bin }}/hermes"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: _hermes_link
+
+- name: Preservar um comando Hermes existente
+  ansible.builtin.assert:
+    that:
+      - >-
+        not _hermes_link.stat.exists or
+        (_hermes_link.stat.islnk and _hermes_link.stat.lnk_target == _hermes_root ~ '/hermes')
+    fail_msg: "Já existe um comando independente em {{ _hermes_bin }}/hermes."

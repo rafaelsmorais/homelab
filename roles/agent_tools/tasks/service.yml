@@ -1,0 +1,74 @@
+---
+- name: Criar diretório da política de máquina do T3
+  become: true
+  ansible.builtin.file:
+    path: "{{ agent_tools_policy_path | dirname }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Desativar T3 Connect pela política de máquina
+  become: true
+  ansible.builtin.copy:
+    content: "{{ agent_tools_policy | to_nice_json }}\n"
+    dest: "{{ agent_tools_policy_path }}"
+    owner: root
+    group: root
+    mode: "0644"
+  diff: false
+  notify: Reiniciar serviço de usuário T3 Code
+
+- name: Criar diretório de dados do T3 Code
+  ansible.builtin.file:
+    path: "{{ agent_tools_t3_home }}"
+    state: directory
+    mode: "0700"
+
+- name: Registrar bind local para a CLI de configuração do T3
+  ansible.builtin.blockinfile:
+    path: "{{ agent_tools_t3_home }}/service.env"
+    create: true
+    mode: "0600"
+    marker: "# {mark} ANSIBLE MANAGED BLOCK agent_tools"
+    block: |
+      T3CODE_HOST=127.0.0.1
+      T3CODE_PORT=3773
+      T3CODE_LAN=false
+      T3CODE_TAILSCALE_SERVE=false
+  diff: false
+
+- name: Instalar unidade de usuário do T3 Code headless
+  ansible.builtin.template:
+    src: t3code.service.j2
+    dest: "{{ agent_tools_user_units }}/t3code.service"
+    mode: "0644"
+  register: agent_tools_unit
+  notify: Reiniciar serviço de usuário T3 Code
+
+- name: Detectar recarga pendente da unidade
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/systemctl
+      - --user
+      - show
+      - --property=NeedDaemonReload
+      - --value
+      - t3code.service
+  environment: "{{ agent_tools_systemd_env }}"
+  register: agent_tools_reload
+  changed_when: agent_tools_reload.stdout == 'yes'
+  notify: Reiniciar serviço de usuário T3 Code
+  when: not ansible_check_mode
+
+- name: Aplicar handlers antes de conferir a ativação
+  ansible.builtin.meta: flush_handlers
+
+- name: Garantir que o T3 Code suba com o gerenciador do usuário
+  ansible.builtin.systemd_service:
+    name: t3code.service
+    scope: user
+    enabled: true
+    state: started
+  environment: "{{ agent_tools_systemd_env }}"
+  when: not ansible_check_mode or not agent_tools_unit.changed

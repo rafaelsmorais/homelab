@@ -1,0 +1,87 @@
+---
+agent_tools_supported_providers:
+  - codex
+  - opencode
+  - antigravity
+
+agent_tools_home: "{{ ansible_facts.user_dir }}"
+agent_tools_bin: "{{ agent_tools_home }}/.local/bin"
+agent_tools_root: "{{ agent_tools_home }}/.local/share/agent-tools"
+agent_tools_t3_home: "{{ agent_tools_home }}/.t3"
+agent_tools_user_units: "{{ agent_tools_home }}/.config/systemd/user"
+agent_tools_system_path: /usr/local/bin:/usr/bin:/bin
+agent_tools_systemd_env:
+  XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
+  DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.user_uid }}/bus"
+  PATH: "{{ agent_tools_bin }}:{{ agent_tools_system_path }}"
+
+agent_tools_policy_path: /etc/t3code/policy.json
+agent_tools_policy:
+  schemaVersion: 1
+  organization: Homelab
+  limits:
+    connect: false
+
+agent_tools_releases:
+  t3:
+    version: "0.1.18"
+    archive: t3.tar.gz
+    url: https://github.com/pingdotgg/t3code/releases/download/v0.1.18/t3-0.1.18-linux-x64.tar.gz
+    sha256: f0e117ca1fd9319a6161db432f99db7f51ef26d59e1efdb5dd3001eab97f75b2
+    command: t3
+    entrypoint: t3-linux-x64/t3
+    files:
+      t3-linux-x64/client/index.html: c047243ae467487f317f0ece29a68db653b15a971bddfbff4054fcdeacb694e1
+    executables:
+      t3-linux-x64/t3: 50835c62e81c30aa7b340d45792f1a5c91dfb29b188db2f5bb3f67505f884193
+  codex:
+    version: "0.180.0"
+    archive: codex.tar.gz
+    url: https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-package-x86_64-unknown-linux-musl.tar.gz
+    sha256: 2cb8bcc392ab7d5a18e767bbd7350fbd88d499ada25d6ba7baaf33dc10b70cb2
+    command: codex
+    entrypoint: bin/codex
+    files:
+      codex-package.json: 2be8dada0cb7fca98c0ff5db2c1d017c2c8623772a0b0b4d4a5f09ab2ed42a41
+    executables:
+      bin/codex: 046cfe6da4cb02263537141873d63f8a7b457062aabc4a47d99a08c37ccec51b
+      bin/codex-code-mode-host: 9bfdaf2e6b076332cef23bc463e7546688400a5cb2ea9ccce45d31c0be907012
+      bin/codex-exec-server: 75b4aa670ea729f73730eb7f81950d937322c9b8a97b234e0b22326410aa23d6
+      codex-path/rg: a60f4ad2206cb0234c077d9789231fd8a0f9895ff2e2dbbb3d2c944dc14b2613
+      codex-resources/bwrap: 91a245ea678a7ae642f383a22576c3c476d0d6d3e2321a553f3ed8d4d487ed74
+      codex-resources/voice/bin/codex-voice-host: 4eead67f135a96616aeca7a564443144be6386ce55bc0e654564b642f9f043e5
+  opencode:
+    version: "2.6.7"
+    archive: opencode.tar.gz
+    url: https://registry.npmjs.org/@opencode/cli-linux-x64/-/cli-linux-x64-2.6.7.tgz
+    sha256: fdde270813c51927d3b1344f91465c253b92141c476639b72048be7a4448a1ab
+    command: opencode
+    entrypoint: package/bin/opencode
+    disable_updates: OPENCODE_DISABLE_AUTOUPDATE
+    executables:
+      package/bin/opencode: e92f7128630d206bd32ae5a8e9adfed106b1c97082ffdc591e742ae6a396d34f
+  antigravity:
+    version: "1.6.4"
+    archive: agy.tar.gz
+    url: https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-x64/cli_linux_x64.tar.gz
+    sha256: 67034c90fbd89a50bf474a1031c2aef8a4af9233ee9bab085a103636cd417ff0
+    command: agy
+    entrypoint: antigravity
+    disable_updates: AGY_CLI_DISABLE_AUTO_UPDATE
+    executables:
+      antigravity: 043f28fec0cb2dcf11e48e3789bef1c3588ed820a852bb0f02ddcd666132c9b9
+
+# Cada iteração de install.yml e verify_release.yml seleciona uma versão.
+agent_tools_release: "{{ agent_tools_releases[agent_tools_name] }}"
+agent_tools_release_path: "{{ agent_tools_root }}/{{ agent_tools_name }}-{{ agent_tools_release.version }}-{{ agent_tools_release.sha256[:12] }}"
+agent_tools_release_command: "{{ 'run' if agent_tools_release.disable_updates is defined else agent_tools_release.entrypoint }}"
+agent_tools_launcher: >-
+  {{ lookup('ansible.builtin.template', role_path ~ '/templates/launcher.sh.j2')
+     if agent_tools_release.disable_updates is defined else '' }}
+agent_tools_probe_args:
+  - /usr/bin/python3
+  - -c
+  - "{{ lookup('ansible.builtin.file', role_path ~ '/files/check_release.py') }}"
+  - "{{ agent_tools_release.executables | to_json }}"
+  - "{{ agent_tools_release.files | default({}) | to_json }}"
+  - "{{ (agent_tools_launcher | hash('sha256')) if agent_tools_launcher else '' }}"

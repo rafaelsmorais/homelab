@@ -1,0 +1,139 @@
+---
+- name: Verificar o comando antes de publicar a ferramenta
+  ansible.builtin.stat:
+    path: "{{ agent_tools_bin }}/{{ agent_tools_release.command }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: agent_tools_existing
+
+- name: Preservar instalações fora do diretório gerenciado
+  ansible.builtin.assert:
+    that:
+      - >-
+        not agent_tools_existing.stat.exists or
+        (agent_tools_existing.stat.islnk and agent_tools_existing.stat.lnk_target.startswith(agent_tools_root ~ '/'))
+    fail_msg: "Revise o comando {{ agent_tools_release.command }} já existente. A role não substitui uma instalação independente."
+    quiet: true
+
+- name: Conferir executáveis da release instalada
+  ansible.builtin.command:
+    argv: "{{ agent_tools_probe_args + [agent_tools_release_path] }}"
+  register: agent_tools_probe
+  check_mode: false
+  changed_when: false
+  failed_when: agent_tools_probe.rc not in [0, 3]
+
+- name: Indicar instalação pendente no modo de checagem
+  ansible.builtin.debug:
+    msg: "Instalaria {{ agent_tools_name }} {{ agent_tools_release.version }} após validar o SHA-256."
+  changed_when: true
+  when:
+    - ansible_check_mode
+    - agent_tools_probe.rc == 3
+
+- name: Preparar release em diretório temporário no destino
+  when:
+    - not ansible_check_mode
+    - agent_tools_probe.rc == 3
+  block:
+    - name: Reservar área privada de staging
+      ansible.builtin.tempfile:
+        path: "{{ agent_tools_root }}"
+        state: directory
+        prefix: "{{ agent_tools_name }}-{{ agent_tools_release.version }}."
+      register: agent_tools_stage
+
+    - name: Copiar tarball pré-baixado do controlador
+      ansible.builtin.copy:
+        src: "{{ agent_tools_cache_dir }}/{{ agent_tools_release.archive }}"
+        dest: "{{ agent_tools_stage.path }}/archive.tar.gz"
+        mode: "0600"
+      when: agent_tools_cache_dir != ''
+
+    - name: Baixar tarball oficial com SHA-256 fixado
+      ansible.builtin.get_url:
+        url: "{{ agent_tools_release.url }}"
+        dest: "{{ agent_tools_stage.path }}/archive.tar.gz"
+        checksum: "sha256:{{ agent_tools_release.sha256 }}"
+        mode: "0600"
+        timeout: 120
+        use_netrc: false
+      register: agent_tools_download
+      retries: 3
+      delay: 5
+      until: agent_tools_download is succeeded
+      when: agent_tools_cache_dir == ''
+
+    - name: Calcular SHA-256 do tarball no destino
+      ansible.builtin.stat:
+        path: "{{ agent_tools_stage.path }}/archive.tar.gz"
+        checksum_algorithm: sha256
+        get_attributes: false
+        get_mime: false
+      register: agent_tools_archive
+
+    - name: Confirmar SHA-256 antes de extrair
+      ansible.builtin.assert:
+        that: agent_tools_archive.stat.checksum == agent_tools_release.sha256
+        fail_msg: "SHA-256 divergente para {{ agent_tools_release.archive }}."
+
+    - name: Criar diretório de extração
+      ansible.builtin.file:
+        path: "{{ agent_tools_stage.path }}/payload"
+        state: directory
+        mode: "0700"
+
+    - name: Extrair o tarball validado
+      ansible.builtin.unarchive:
+        src: "{{ agent_tools_stage.path }}/archive.tar.gz"
+        dest: "{{ agent_tools_stage.path }}/payload"
+        remote_src: true
+        extra_opts:
+          - --no-same-owner
+
+    - name: Preparar lançador que desativa atualização automática do CLI
+      ansible.builtin.copy:
+        content: "{{ agent_tools_launcher }}"
+        dest: "{{ agent_tools_stage.path }}/payload/run"
+        mode: "0755"
+      when: agent_tools_launcher != ''
+
+    - name: Validar executáveis extraídos antes de publicar
+      ansible.builtin.command:
+        argv: "{{ agent_tools_probe_args + [agent_tools_stage.path ~ '/payload'] }}"
+      changed_when: false
+
+    - name: Mover release validada para o armazenamento definitivo
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/mv
+          - -T
+          - "{{ agent_tools_stage.path }}/payload"
+          - "{{ agent_tools_root }}/releases/{{ agent_tools_stage.path | basename }}"
+      changed_when: true
+
+    - name: Publicar release via link atômico
+      ansible.builtin.file:
+        src: "{{ agent_tools_root }}/releases/{{ agent_tools_stage.path | basename }}"
+        path: "{{ agent_tools_release_path }}"
+        state: link
+        follow: false
+      notify: Reiniciar serviço de usuário T3 Code
+
+  always:
+    - name: Remover tarball temporário e staging
+      ansible.builtin.file:
+        path: "{{ agent_tools_stage.path }}"
+        state: absent
+      when: agent_tools_stage.path is defined
+
+- name: Apontar o comando do usuário para a release fixada
+  ansible.builtin.file:
+    src: "{{ agent_tools_release_path }}/{{ agent_tools_release_command }}"
+    path: "{{ agent_tools_bin }}/{{ agent_tools_release.command }}"
+    state: link
+    follow: false
+    force: true
+  notify: Reiniciar serviço de usuário T3 Code

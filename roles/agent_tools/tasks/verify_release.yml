@@ -1,0 +1,22 @@
+---
+- name: Validar SHA-256 dos executáveis instalados
+  ansible.builtin.command:
+    argv: "{{ agent_tools_probe_args + [agent_tools_release_path] }}"
+  changed_when: false
+
+- name: Ler destino do atalho em bin
+  ansible.builtin.stat:
+    path: "{{ agent_tools_bin }}/{{ agent_tools_release.command }}"
+    follow: false
+    get_attributes: false
+    get_checksum: false
+    get_mime: false
+  register: agent_tools_command_link
+
+- name: Confirmar que o atalho usa a release verificada
+  ansible.builtin.assert:
+    that:
+      - agent_tools_command_link.stat.islnk | default(false)
+      - agent_tools_command_link.stat.lnk_target == agent_tools_release_path ~ '/' ~ agent_tools_release_command
+    fail_msg: "O atalho {{ agent_tools_release.command }} deve apontar para a release fixada."
+    quiet: true

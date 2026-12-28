@@ -1,0 +1,4 @@
+---
+- name: Preparar Hermes para o usuário SSH
+  ansible.builtin.include_tasks: install.yml
+  when: hermes_enabled | bool

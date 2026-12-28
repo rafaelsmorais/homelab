@@ -1,0 +1,41 @@
+---
+- name: Validar pré-requisitos da verificação
+  ansible.builtin.import_tasks: prerequisites.yml
+
+- name: Verificar instalação e serviço em execução
+  when: not ansible_check_mode
+  block:
+    - name: Conferir releases fixadas e atalhos executáveis
+      ansible.builtin.include_tasks: verify_release.yml
+      loop: "{{ ['t3'] + agent_tools_providers }}"
+      loop_control:
+        loop_var: agent_tools_name
+
+    - name: Confirmar linger para a conta SSH
+      ansible.builtin.command:
+        argv: [/usr/bin/loginctl, show-user, "{{ ansible_user }}", --property=Linger, --value]
+      register: agent_tools_linger
+      changed_when: false
+      failed_when: agent_tools_linger.rc != 0 or agent_tools_linger.stdout != 'yes'
+
+    - name: Confirmar unidade de usuário habilitada e ativa
+      ansible.builtin.command:
+        argv: [/usr/bin/systemctl, --user, "{{ item }}", --quiet, t3code.service]
+      environment: "{{ agent_tools_systemd_env }}"
+      changed_when: false
+      loop: [is-enabled, is-active]
+
+    - name: Confirmar servidor, política carregada, bind e HTTP
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/verify_service.py') }}"
+          - "{{ agent_tools_t3_home }}/userdata/server-runtime.json"
+          - "{{ agent_tools_bin }}/t3"
+          - "{{ agent_tools_releases.t3.version }}"
+          - "{{ agent_tools_policy_path }}"
+          - "{{ agent_tools_policy | to_json(separators=[',', ':'], sort_keys=false) }}"
+          - "{{ agent_tools_systemd_env.PATH }}"
+      environment: "{{ agent_tools_systemd_env }}"
+      changed_when: false

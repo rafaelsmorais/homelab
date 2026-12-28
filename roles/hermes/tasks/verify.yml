@@ -1,0 +1,83 @@
+---
+- name: Validar as condições da verificação
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Ler a identidade do launcher
+  ansible.builtin.stat:
+    path: "{{ _hermes_root }}/hermes"
+    follow: false
+    checksum_algorithm: sha256
+    get_mime: false
+    get_attributes: false
+  register: _hermes_launcher
+
+- name: Conferir o link e o launcher publicado
+  ansible.builtin.assert:
+    that:
+      - _hermes_link.stat.exists
+      - _hermes_launcher.stat.exists and _hermes_launcher.stat.isreg
+      - _hermes_launcher.stat.executable
+      - _hermes_launcher.stat.checksum == (lookup('ansible.builtin.template', 'hermes.sh.j2') | hash('sha256'))
+    fail_msg: "O comando Hermes da role está ausente ou a configuração do launcher difere do inventário."
+
+- name: Conferir a revisão e importar dependências sem iniciar o Hermes
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/env
+      - -i
+      - "{{ _hermes_release }}/source/.venv/bin/python"
+      - -IB
+      - -c
+      - |
+        import json
+        from pathlib import Path
+        import sys
+
+        import aiohttp, browser_harness, openai, quickjs
+        import hermes_cli
+        from ruamel.yaml import YAML
+
+        source, commit, version, python = sys.argv[1:]
+        tree = Path(source).resolve()
+        stamp = json.loads((tree / "install-stamp.json").read_text(encoding="utf-8"))
+        assert stamp["commit"] == commit and stamp["baseVersion"] == version
+        assert stamp["distribution"] == "ansible" and stamp["updateMechanism"] == "external"
+        assert ".".join(map(str, sys.version_info[:3])) == python
+        assert Path(hermes_cli.__file__).resolve().parent.parent == tree
+        assert (tree / "hermes").is_file() and (tree / "uv.lock").is_file()
+      - "{{ _hermes_release }}/source"
+      - "{{ _hermes_commit }}"
+      - "{{ _hermes_version }}"
+      - "{{ _hermes_python_version }}"
+    expand_argument_vars: false
+  check_mode: false
+  changed_when: false
+
+- name: Validar a configuração opcional do Chromium
+  when: hermes_chromium | bool
+  block:
+    - name: Conferir o executável Chromium
+      ansible.builtin.stat:
+        path: /usr/bin/chromium
+        follow: true
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
+      register: _hermes_chromium_binary
+
+    - name: Ler a identidade da configuração do navegador
+      ansible.builtin.stat:
+        path: "{{ _hermes_root }}/browser/config.yaml"
+        follow: false
+        checksum_algorithm: sha256
+        get_mime: false
+        get_attributes: false
+      register: _hermes_chromium_config
+
+    - name: Conferir a configuração publicada do Chromium
+      ansible.builtin.assert:
+        that:
+          - _hermes_chromium_binary.stat.exists and _hermes_chromium_binary.stat.executable
+          - _hermes_chromium_config.stat.exists and _hermes_chromium_config.stat.isreg
+          - _hermes_chromium_config.stat.checksum == (_hermes_browser_config | hash('sha256'))
+        fail_msg: "O executável Chromium ou a configuração headless da role está ausente ou divergente."

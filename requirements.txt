@@ -1,0 +1,2 @@
+# Controlador Linux com Python 3.12 a 3.14. Nenhuma coleção Galaxy adicional.
+ansible-core==2.21.7

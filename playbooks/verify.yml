@@ -1,0 +1,21 @@
+---
+- name: Validar os parâmetros do laboratório
+  ansible.builtin.import_playbook: validate.yml
+
+- name: Conferir a VM de agentes sem instalar componentes
+  hosts: agents
+  connection: ssh
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Conferir o convidado
+      ansible.builtin.import_tasks: tasks/guest.yml
+    - name: Validar a instalação do T3 e dos provedores
+      ansible.builtin.import_role:
+        name: agent_tools
+        tasks_from: verify
+    - name: Validar o Hermes quando selecionado
+      ansible.builtin.import_role:
+        name: hermes
+        tasks_from: verify
+      when: hermes_enabled | default(false)

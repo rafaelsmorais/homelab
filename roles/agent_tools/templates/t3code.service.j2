@@ -1,0 +1,18 @@
+[Unit]
+Description=T3 Code headless
+
+[Service]
+Type=simple
+WorkingDirectory=%h
+UMask=0077
+Environment="PATH=%h/.local/bin:{{ agent_tools_system_path }}"
+Environment="T3CODE_HOST=127.0.0.1" "T3CODE_PORT=3773" "T3CODE_LAN=false" "T3CODE_TAILSCALE_SERVE=false"
+UnsetEnvironment=VITE_DEV_SERVER_URL T3CODE_BOOTSTRAP_FD T3CODE_DEV_AUTH_TOKEN
+ExecStart="%h/.local/share/agent-tools/t3-{{ agent_tools_releases.t3.version }}-{{ agent_tools_releases.t3.sha256[:12] }}/{{ agent_tools_releases.t3.entrypoint }}" serve --base-dir "%h/.t3" --mode web
+Restart=always
+RestartSec=5s
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=default.target

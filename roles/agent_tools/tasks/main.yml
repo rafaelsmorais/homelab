@@ -1,0 +1,49 @@
+---
+- name: Validar pré-requisitos da role
+  ansible.builtin.import_tasks: prerequisites.yml
+
+- name: Criar diretórios de instalação do usuário
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0700"
+  loop:
+    - "{{ agent_tools_bin }}"
+    - "{{ agent_tools_user_units }}"
+
+- name: Preparar diretório privado de releases
+  ansible.builtin.file:
+    path: "{{ agent_tools_root }}/releases"
+    state: directory
+    mode: "0700"
+
+- name: Instalar T3 Code e provedores selecionados
+  ansible.builtin.include_tasks: install.yml
+  loop: "{{ ['t3'] + agent_tools_providers }}"
+  loop_control:
+    loop_var: agent_tools_name
+
+- name: Examinar atalhos de provedores fora da seleção
+  ansible.builtin.stat:
+    path: "{{ agent_tools_bin }}/{{ agent_tools_releases[item].command }}"
+    follow: false
+    get_attributes: false
+    get_checksum: false
+    get_mime: false
+  loop: "{{ agent_tools_supported_providers | difference(agent_tools_providers) | sort }}"
+  register: agent_tools_unselected
+
+- name: Retirar atalhos gerenciados de provedores fora da seleção
+  ansible.builtin.file:
+    path: "{{ item.stat.path }}"
+    state: absent
+  loop: "{{ agent_tools_unselected.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when:
+    - item.stat.islnk | default(false)
+    - item.stat.lnk_target.startswith(agent_tools_root ~ '/')
+  notify: Reiniciar serviço de usuário T3 Code
+
+- name: Configurar serviço de usuário
+  ansible.builtin.import_tasks: service.yml

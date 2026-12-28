@@ -1,0 +1,72 @@
+---
+- name: Validar as condições da instalação
+  ansible.builtin.import_tasks: preflight.yml
+
+- name: Inspecionar a pasta privada do Hermes
+  ansible.builtin.stat:
+    path: "{{ _hermes_root }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: _hermes_root_stat
+
+- name: Conferir a propriedade da pasta privada
+  ansible.builtin.assert:
+    that:
+      - >-
+        not _hermes_root_stat.stat.exists or
+        (_hermes_root_stat.stat.isdir and _hermes_root_stat.stat.uid == ansible_facts.user_uid)
+    fail_msg: "A pasta {{ _hermes_root }} precisa ser um diretório do usuário SSH."
+
+- name: Criar a pasta privada da role
+  ansible.builtin.file:
+    path: "{{ _hermes_root }}"
+    state: directory
+    mode: '0700'
+
+- name: Preparar o Chromium opcional
+  ansible.builtin.include_tasks: chromium.yml
+  when: hermes_chromium | bool
+
+- name: Instalar a revisão fixada e verificar as dependências Python
+  ansible.builtin.script:
+    cmd: >-
+      install.sh {{ _hermes_release | quote }} {{ _hermes_version | quote }}
+      {{ _hermes_commit | quote }} {{ _hermes_python_version | quote }}
+      {{ _hermes_artifacts.source.url | quote }} {{ _hermes_artifacts.source.sha256 | quote }}
+      {{ _hermes_artifacts.python.url | quote }} {{ _hermes_artifacts.python.sha256 | quote }}
+      {{ _hermes_artifacts.uv.url | quote }} {{ _hermes_artifacts.uv.sha256 | quote }}
+    creates: "{{ _hermes_release }}/source/install-stamp.json"
+  register: _hermes_install
+  changed_when: ansible_check_mode or 'Hermes instalado.' in (_hermes_install.stdout_lines | default([]))
+
+- name: Publicar o launcher privado
+  ansible.builtin.template:
+    src: hermes.sh.j2
+    dest: "{{ _hermes_root }}/hermes"
+    mode: '0700'
+
+- name: Inspecionar a pasta de executáveis do usuário
+  ansible.builtin.stat:
+    path: "{{ _hermes_bin }}"
+    follow: true
+    get_mime: false
+    get_attributes: false
+  register: _hermes_bin_stat
+
+- name: Criar a pasta de executáveis do usuário quando ausente
+  ansible.builtin.file:
+    path: "{{ _hermes_bin }}"
+    state: directory
+    mode: '0755'
+  when: not _hermes_bin_stat.stat.exists
+
+- name: Expor o comando Hermes
+  ansible.builtin.file:
+    src: "{{ _hermes_root }}/hermes"
+    path: "{{ _hermes_bin }}/hermes"
+    state: link
+    follow: false
+    force: "{{ ansible_check_mode }}"
+  when: not _hermes_link.stat.exists

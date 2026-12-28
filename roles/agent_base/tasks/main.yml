@@ -1,0 +1,43 @@
+---
+- name: Validar a primeira inicialização
+  ansible.builtin.import_tasks: cloud_init.yml
+
+- name: Conferir suporte a AVX2 no convidado
+  ansible.builtin.command: grep -qw avx2 /proc/cpuinfo
+  changed_when: false
+  check_mode: false
+
+- name: Consultar dependências antes de atualizar os índices
+  ansible.builtin.command:
+    argv: "{{ ['dpkg-query', '--show', '--showformat=${db:Status-Status}\\n'] + agent_base_packages }}"
+    expand_argument_vars: false
+  register: agent_base_status
+  check_mode: false
+  changed_when: false
+  failed_when: agent_base_status.rc not in [0, 1]
+
+- name: Preparar pacotes somente quando faltarem dependências
+  when: agent_base_status.stdout_lines != ['installed'] * (agent_base_packages | length)
+  block:
+    - name: Prever a transação mesmo sem os índices APT no primeiro boot
+      ansible.builtin.debug:
+        msg: "Instalaria as dependências ausentes em {{ agent_base_packages | join(', ') }}."
+      changed_when: true
+      when: ansible_check_mode
+
+    - name: Instalar dependências da VM de agentes em uma transação
+      become: true
+      ansible.builtin.apt:
+        name: "{{ agent_base_packages }}"
+        state: present
+        cache_valid_time: 86400
+        update_cache: true
+        install_recommends: false
+        lock_timeout: 120
+      when: not ansible_check_mode
+
+- name: Manter o serviço do usuário ativo após o logout
+  become: true
+  ansible.builtin.command:
+    argv: [loginctl, enable-linger, "{{ ansible_user }}"]
+    creates: "/var/lib/systemd/linger/{{ ansible_user }}"

@@ -1,0 +1,18 @@
+---
+agent_base_packages:
+  - ca-certificates
+  - curl
+  - dbus-user-session
+  - git
+  - gzip
+  - iproute2
+  - jq
+  - openssh-client
+  - python3
+  - ripgrep
+  - sudo
+  - systemd
+  - tar
+  - unzip
+  - util-linux
+  - xz-utils

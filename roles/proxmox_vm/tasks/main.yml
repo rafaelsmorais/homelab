@@ -1,0 +1,28 @@
+---
+- name: Provisionar a VM pelo Proxmox
+  homelab_proxmox_vm:
+    pve_url: "{{ pve_url }}"
+    pve_node: "{{ pve_node }}"
+    pve_template_id: "{{ pve_template_id }}"
+    pve_storage: "{{ pve_storage }}"
+    pve_pubkey_file: "{{ pve_pubkey_file }}"
+    pve_ca_path: "{{ pve_ca_path | default(omit) }}"
+    pve_start: "{{ pve_start | default(false) }}"
+    pve_isolation_confirmed: "{{ pve_isolation_confirmed | default(false) }}"
+    vm_name: "{{ inventory_hostname }}"
+    vm_user: "{{ ansible_user }}"
+    vm_id: "{{ vm_id }}"
+    vm_cores: "{{ vm_cores }}"
+    vm_memory_mib: "{{ vm_memory_mib }}"
+    vm_disk_gib: "{{ vm_disk_gib }}"
+    vm_bridge: "{{ vm_bridge }}"
+    vm_ipconfig: "{{ vm_ipconfig }}"
+    vm_vlan: "{{ vm_vlan | default(omit) }}"
+    vm_cpu: "{{ vm_cpu | default('host') }}"
+  register: proxmox_vm_result
+
+- name: Mostrar somente as operações previstas ou concluídas
+  ansible.builtin.debug:
+    msg: >-
+      VM {{ proxmox_vm_result.vm_id }} ({{ 'plano' if ansible_check_mode else 'aplicação' }})
+      · {{ proxmox_vm_result.acoes | join(' → ') | default('sem mudanças', true) }}

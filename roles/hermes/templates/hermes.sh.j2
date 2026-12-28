@@ -1,0 +1,12 @@
+#!/bin/sh
+root={{ _hermes_root | quote }}
+release={{ _hermes_release | quote }}
+export HERMES_HOME="${HERMES_HOME:-$root/profile}"
+export HERMES_DISABLE_LAZY_INSTALLS=1
+export PATH={{ _hermes_bin | quote }}:"$PATH"
+{% if hermes_chromium | bool %}
+if [ -z "${HERMES_MANAGED_DIR:-}" ] && [ ! -d /etc/hermes ]; then
+    export HERMES_MANAGED_DIR="$root/browser"
+fi
+{% endif %}
+exec "$release/source/.venv/bin/python" -I "$release/source/hermes" "$@"

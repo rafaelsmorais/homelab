@@ -1,0 +1,29 @@
+---
+_hermes_version: "1.1.2"
+_hermes_commit: d8778557d325ba4ad5c7da02ec9717c7e7b72e66
+_hermes_python_version: "3.14.9"
+_hermes_uv_version: "0.13.5"
+
+# Artefatos Linux x86_64 glibc da revisão fixada em pm/lock.json.
+_hermes_artifacts:
+  source:
+    url: "https://codeload.github.com/NousResearch/hermes-agent/tar.gz/{{ _hermes_commit }}"
+    sha256: edc01b99b4df89efab73c3e91d63f94e868a0cd0489844ebe51d9565f420a8c2
+  python:
+    url: "https://github.com/astral-sh/python-build-standalone/releases/download/20261021/\
+      cpython-{{ _hermes_python_version }}+20261021-x86_64-unknown-linux-gnu-install_only.tar.gz"
+    sha256: dfa4c5a40c47f338f41658017be550c72247c391e6bfb1fa4da03ebc8451abdf
+  uv:
+    url: "https://github.com/astral-sh/uv/releases/download/{{ _hermes_uv_version }}/uv-x86_64-unknown-linux-gnu.tar.gz"
+    sha256: f68d291c75783122dad58ab77def0e13f3233f358731db5d6d7e8715603b928f
+
+_hermes_root: "{{ ansible_facts.user_dir }}/.local/share/hermes-ansible"
+_hermes_release: "{{ _hermes_root }}/{{ _hermes_commit }}-py{{ _hermes_python_version }}-uv{{ _hermes_uv_version }}"
+_hermes_bin: "{{ ansible_facts.user_dir }}/.local/bin"
+_hermes_chromium_packages:
+  - chromium
+  - chromium-sandbox
+_hermes_browser_config: |
+  browser:
+    executable_path: /usr/bin/chromium
+    headed: false

@@ -1,0 +1,43 @@
+---
+- name: Confirmar o alvo antes de qualquer conexão SSH
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname in groups['agents']
+      - inventory_hostname not in groups.get('services', [])
+      - ansible_connection == 'ssh'
+      - pve_isolation_confirmed
+      - "'.invalid' not in ansible_host"
+    fail_msg: Revise o endereço SSH e o isolamento externo da VM de agentes.
+
+- name: Obter os fatos necessários do convidado
+  ansible.builtin.setup:
+    gather_subset: ['!all', min, virtual, processor]
+
+- name: Restringir alterações à VM Debian de agentes esperada
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['distribution'] == 'Debian'
+      - ansible_facts['distribution_major_version'] == '13'
+      - ansible_facts['architecture'] == 'x86_64'
+      - ansible_facts['virtualization_role'] == 'guest'
+      - ansible_facts['virtualization_type'] in ['kvm', 'qemu']
+      - ansible_facts['hostname'] == inventory_hostname
+      - ansible_facts['user_id'] == ansible_user and ansible_facts['user_uid'] != 0
+      - ansible_facts['service_mgr'] == 'systemd'
+    fail_msg: O hostname, a conta ou o ambiente não correspondem à VM KVM Debian 13 amd64.
+
+- name: Conferir que não é um host Proxmox
+  ansible.builtin.stat:
+    path: /etc/pve
+  register: guest_pve
+
+- name: Recusar o hipervisor mesmo em virtualização aninhada
+  ansible.builtin.assert:
+    that: not guest_pve.stat.exists
+
+- name: Verificar o sudo sem senha da conta
+  ansible.builtin.command: sudo -kn id -u
+  register: guest_sudo
+  changed_when: false
+  failed_when: guest_sudo.rc != 0 or guest_sudo.stdout != '0'
+  check_mode: false

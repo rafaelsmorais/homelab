@@ -1,0 +1,35 @@
+# Plano de implementação
+
+## Resultado esperado
+
+Uma estação Linux deve conseguir preparar e reconstruir uma VM de agentes em um nó Proxmox, usando somente um clone do repositório, um inventário privado, a chave SSH do operador e um token de provisionamento. A VM opcional de serviços termina em Debian com o acesso inicial do Cloud-Init. As aplicações e os dados dessa VM ficam fora do projeto.
+
+## Roteiro e critérios de aceite
+
+| Fase | Entrega | Como aceitar | Situação |
+|---|---|---|---|
+| 1. Inventário | Exemplo público e configuração privada por ambiente | `make init` preserva edições. `make validate` recusa VMIDs repetidos, grupos sobrepostos e déficits de RAM. | Implementada |
+| 2. Infraestrutura | Clone completo, disco expansível, configuração de rede da VM e acesso por chave | `make plan` só lê a API. O clone fica desligado. A segunda aplicação não escreve. Uma VM alheia é recusada. | Testada com API simulada |
+| 3. Agentes | Dependências Debian, T3, CLIs selecionadas e Hermes opcional | `make agents`, `make verify`, uma segunda aplicação sem mudanças e uma verificação após novo boot. | Testada em VM KVM |
+| 4. Serviços | Somente a estrutura em grupo separado | `make provision-services` usa a API. A VM de serviços não aparece como alvo de `agents` ou `verify`. | Testada com API simulada |
+| 5. Piloto por ambiente | Um clone com ID livre, sem dados de produção | Validar no Proxmox de destino as ACLs, storage, Cloud-Init, rede e carga real. | Pendente por instalação |
+| 6. Recuperação | Outro clone, novas identidades e recuperação de dados revisados | Demonstrar que os projetos e o estado necessário retornam de backup independente. Registrar tempo e eventuais passos manuais. | Pendente por instalação |
+
+## Primeiro piloto no Proxmox de destino
+
+1. **Preparação.** Confira o [template e as permissões](proxmox.md), a via de recuperação, o backup externo e a capacidade do nó. Reserve VMIDs sem reutilizar os de convidados em operação. Se faltar memória para coexistência com o ambiente antigo, faça o ensaio em outro nó.
+2. **Ensaio do provisionamento.** Revise `make plan`, execute `make provision` e inspecione o clone desligado. Compare o hardware e o disco com o inventário. Repita `make plan` e espere a indicação de que não há mudanças.
+3. **Isolamento.** Verifique regras externas à VM. Confirme o isolamento no inventário somente para o convidado revisado. Ligue com `make start`. Valide SSH e sudo pela conta esperada e confirme que as redes privadas não autorizadas permanecem inacessíveis. Interrompa o piloto diante de qualquer acesso inesperado.
+4. **Configuração.** Execute a prévia e a instalação. Autentique os provedores desejados sem copiar perfis da estação. Em um repositório descartável, faça uma tarefa curta por provedor. Verifique o retorno do T3 após reboot e repita os testes com o controlador desconectado.
+5. **Carga.** Comece com uma tarefa de código por vez. Meça inicialização, navegador, compilação e pico combinado. Observe RAM disponível, pressão de memória, swap, CPU, E/S e crescimento do armazenamento. Reduza a concorrência ou redimensione se houver degradação.
+6. **VM de serviços opcional.** Só depois da validação anterior, execute os alvos com sufixo `-services`. Confira a ausência de automação dentro do guest e a independência da rede. Adicione aplicações em outro projeto, se desejar.
+7. **Recuperação e transição.** Siga o [ensaio de reconstrução](operacao.md#reconstrução-sem-apagar-a-única-cópia). Preserve o caminho administrativo e qualquer função de rede preexistente até confirmar o substituto. Nenhuma etapa deste plano exige apagar uma VM para testar a nova.
+
+Se houver erro, interrompa a transição. Confira o histórico de tarefas do Proxmox antes de tentar novamente. Preserve a VM anterior como caminho de retorno. Para desfazer uma versão de ferramenta, revise o commit funcional em um clone isolado antes de aplicá-lo. Voltar o código não recupera o conteúdo do disco.
+
+## Manutenção do projeto
+
+- Rode `make check` a cada alteração. Para o lint, instale `requirements-dev.txt` com `.venv/bin/python -m pip install -r requirements-dev.txt` e rode `make lint`.
+- Os testes do controlador validam a sintaxe, dados sintéticos e uma API HTTPS em loopback com certificado temporário. O teste HTTPS usa o comando `openssl` e é sinalizado como ignorado quando ele não está instalado.
+- Ao trocar uma versão, teste também um clone limpo com `make preview-agents`, `make agents` e `make verify`. Confira a ausência de novas instalações ou reinícios na segunda aplicação. Execute os mesmos testes depois de desligar e ligar o clone.
+- Antes de compartilhar, confira `git diff --cached` e a identidade pública dos commits. Use `make audit` com [Gitleaks 8](https://github.com/gitleaks/gitleaks) no PATH para verificar o índice e o histórico local. O detector de segredos não identifica todos os dados pessoais. Revise manualmente nomes, endereços, logs e imagens. Mantenha inventários privados, chaves, credenciais, respostas da API e backups fora do histórico.

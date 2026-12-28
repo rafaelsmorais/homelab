@@ -1,0 +1,17 @@
+---
+- name: Validar os parâmetros do laboratório
+  ansible.builtin.import_playbook: validate.yml
+
+- name: Configurar apenas as VMs de agentes
+  hosts: agents
+  connection: ssh
+  gather_facts: false
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Conferir o convidado antes de configurá-lo
+      ansible.builtin.import_tasks: tasks/guest.yml
+  roles:
+    - agent_base
+    - agent_tools
+    - role: hermes
+      when: hermes_enabled | default(false)

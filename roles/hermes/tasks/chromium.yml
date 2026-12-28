@@ -1,0 +1,41 @@
+---
+- name: Consultar os pacotes de Chromium no Debian
+  ansible.builtin.command:
+    argv: "{{ ['dpkg-query', '--show', '--showformat=${db:Status-Status}\\n'] + _hermes_chromium_packages }}"
+    expand_argument_vars: false
+  register: _hermes_chromium_status
+  check_mode: false
+  changed_when: false
+  failed_when: _hermes_chromium_status.rc not in [0, 1]
+
+- name: Preparar os pacotes do Chromium quando necessário
+  when: _hermes_chromium_status.stdout_lines != ['installed', 'installed']
+  block:
+    - name: Prever a instalação do Chromium em check mode
+      ansible.builtin.debug:
+        msg: "O APT instalaria {{ _hermes_chromium_packages | join(', ') }}."
+      changed_when: true
+      when: ansible_check_mode
+
+    - name: Instalar Chromium com suporte a sandbox
+      ansible.builtin.apt:
+        name: "{{ _hermes_chromium_packages }}"
+        state: present
+        install_recommends: false
+        update_cache: true
+        cache_valid_time: 86400
+        lock_timeout: 120
+      become: true
+      when: not ansible_check_mode
+
+- name: Criar a pasta privada da configuração do navegador
+  ansible.builtin.file:
+    path: "{{ _hermes_root }}/browser"
+    state: directory
+    mode: '0700'
+
+- name: Publicar a configuração do Chromium para o launcher da role
+  ansible.builtin.copy:
+    content: "{{ _hermes_browser_config }}"
+    dest: "{{ _hermes_root }}/browser/config.yaml"
+    mode: '0600'

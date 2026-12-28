@@ -9,7 +9,7 @@
   failed_when: _hermes_chromium_status.rc not in [0, 1]
 
 - name: Preparar os pacotes do Chromium quando necessário
-  when: _hermes_chromium_status.stdout_lines != ['installed', 'installed']
+  when: _hermes_chromium_status.stdout_lines != ['installed'] * (_hermes_chromium_packages | length)
   block:
     - name: Prever a instalação do Chromium em check mode
       ansible.builtin.debug:

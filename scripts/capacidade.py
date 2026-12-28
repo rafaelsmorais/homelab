@@ -8,6 +8,7 @@ Não imprime nomes, VMIDs, chaves ou as respostas brutas da API.
 import argparse
 import json
 import math
+import os
 from pathlib import Path
 import re
 import socket
@@ -19,7 +20,8 @@ GIB = 1024**3
 
 
 def consultar(*comando):
-    resposta = subprocess.run(comando, check=True, capture_output=True, text=True, timeout=20)
+    resposta = subprocess.run(comando, check=True, capture_output=True, text=True, timeout=20,
+                              env={**os.environ, "LC_ALL": "C"})
     return json.loads(resposta.stdout)
 
 

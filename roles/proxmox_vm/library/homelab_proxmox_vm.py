@@ -193,10 +193,15 @@ def volumes(config):
            "scsi0 precisa apontar para um disco de sistema gerenciado por um storage do Proxmox.")
     cloud_init = []
     for chave, valor in config.items():
-        if re.fullmatch(DISPOSITIVO_DISCO, chave):
-            disco = mapa_propriedades(valor, "file")
-            if disco.get("media") == "cdrom" and re.search(VOLUME_CLOUD_INIT, disco.get("file", "")):
-                cloud_init.append(disco["file"])
+        if chave == "scsi0" or not re.fullmatch(DISPOSITIVO_DISCO, chave):
+            continue
+        disco = mapa_propriedades(valor, "file")
+        arquivo = disco.get("file", "")
+        if disco.get("media") == "cdrom" and arquivo == "none":
+            continue
+        exigir(disco.get("media") == "cdrom" and re.search(VOLUME_CLOUD_INIT, arquivo),
+               "Há um disco ou mídia adicional. Deixe apenas scsi0 e a unidade Cloud-Init.")
+        cloud_init.append(arquivo)
     exigir(len(cloud_init) == 1, "A VM ou o template precisa de uma única unidade Cloud-Init.")
     return raiz["file"], cloud_init[0]
 
@@ -205,8 +210,11 @@ def checar_config(config):
     exigir(not config.get("lock"),
            "Configuração bloqueada no Proxmox. Aguarde a tarefa e verifique o resultado antes de reaplicar.")
     perigosas = {"cipassword", "cicustom", "args", "hookscript"}
-    exigir(not (perigosas & config.keys()) and not any(re.fullmatch(r"(?:hostpci|usb)\d+", chave) for chave in config),
-           "A configuração tem senha, dados Cloud-Init customizados, opções QEMU avançadas, script ou passthrough. "
+    mapeamentos = any(re.fullmatch(r"(?:hostpci|usb|virtiofs|parallel)\d+", chave)
+                       or (re.fullmatch(r"serial\d+", chave) and valor != "socket")
+                       for chave, valor in config.items())
+    exigir(not (perigosas & config.keys()) and not mapeamentos,
+           "A configuração tem senha, Cloud-Init customizado, opções QEMU avançadas, script ou acesso ao host. "
            "Revise a VM ou use um template Debian padrão.")
     exigir(config.get("citype", "nocloud") == "nocloud" and not config.get("ostype", "").startswith("win"),
            "Use um template Debian compatível com Cloud-Init NoCloud.")
@@ -214,6 +222,15 @@ def checar_config(config):
 
 def habilitado(valor):
     return valor not in (None, False, 0, "0")
+
+
+def numero_api(valor):
+    """Aceita inteiros JSON ou dígitos decimais de um plugin de armazenamento."""
+    if type(valor) is int:
+        return valor
+    if isinstance(valor, str) and re.fullmatch(r"[0-9]{1,20}", valor):
+        return int(valor)
+    return None
 
 
 class Provisionador:
@@ -274,6 +291,8 @@ class Provisionador:
         config = self.api.chamar("GET", f"{vm}/config", "ler a configuração", consulta={"current": 1})
         exigir(isinstance(config, dict) and re.fullmatch(r"[0-9a-f]{40}", str(config.get("digest"))),
                "Configuração do Proxmox sem digest válido.")
+        if isinstance(config.get("description"), str):
+            config["description"] = config["description"].removesuffix("\n")
         checar_config(config)
         pendentes = self.pendentes(f"{vm}/pending")
         exigir(not any("pending" in item or habilitado(item.get("delete")) for item in pendentes),
@@ -302,10 +321,10 @@ class Provisionador:
                                 consulta={"content": "images", "vmid": vmid})
         exigir(isinstance(lista, list) and all(isinstance(item, dict) for item in lista),
                "Resposta inesperada ao consultar o storage de scsi0.")
-        imagens = {item.get("volid"): item for item in lista if item.get("vmid") == vmid}
+        imagens = {item.get("volid"): item for item in lista if numero_api(item.get("vmid")) == vmid}
         disco = imagens.get(raiz, {})
-        tamanho = disco.get("size")
-        exigir(type(tamanho) is int and tamanho > 0,
+        tamanho = numero_api(disco.get("size"))
+        exigir(tamanho is not None and tamanho > 0,
                "O storage não confirmou a propriedade e o tamanho exato de scsi0. Revise o volume e as ACLs.")
         if vmid == self.id:
             exigir(cloud_init in imagens and not disco.get("parent"),
@@ -397,10 +416,12 @@ class Provisionador:
         return ajustes
 
     def escrever(self, metodo, rota, operacao, dados=None, *, tarefa=False):
-        self.acoes.append(operacao)
         if self.check_mode:
+            self.acoes.append(operacao)
             return
         resposta = self.api.chamar(metodo, rota, operacao, dados=dados)
+        # Uma tarefa aceita pode ter alterado a VM mesmo que o UPID falhe depois.
+        self.acoes.append(operacao)
         if tarefa:
             self.aguardar_tarefa(resposta, operacao)
         else:

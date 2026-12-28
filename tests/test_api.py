@@ -93,6 +93,11 @@ class IntegracaoAPI(unittest.TestCase):
         self.agents = self.inventory["all"]["children"]["agents"]["hosts"]["lab-agents"]
         self.services = self.inventory["all"]["children"]["services"]["hosts"]["lab-services"]
 
+    def move_services_to_agents(self):
+        groups = self.inventory["all"]["children"]
+        groups["agents"]["hosts"]["lab-z-agents"] = self.services
+        del groups["services"]
+
     def run_make(self, target, ok=True):
         inv = self.path / "hosts.yml"
         inv.write_text(yaml.safe_dump(self.inventory))
@@ -139,6 +144,26 @@ class IntegracaoAPI(unittest.TestCase):
         self.assertEqual(self.server.api.status[VM], "stopped")
         self.run_make("start-services")
         self.assertEqual(self.server.api.status[VM], "running")
+
+    def test_segunda_vm_sem_isolamento_impede_todas_as_escritas(self):
+        self.move_services_to_agents()
+        self.agents["pve_isolation_confirmed"] = True
+
+        result = self.run_make("start", ok=False)
+        self.assertIn("Em 'lab-z-agents'", result)
+        self.assertIn("vm.pve_isolation_confirmed", result)
+        self.assertNotIn("Provisionar a VM pelo Proxmox", result)
+        self.assertFalse(self.server.api.escritas)
+
+    def test_ca_ausente_na_segunda_vm_impede_todas_as_escritas(self):
+        self.move_services_to_agents()
+        self.services["pve_ca_path"] = str(self.path / "ausente.crt")
+
+        result = self.run_make("provision", ok=False)
+        self.assertIn("Em 'lab-z-agents'", result)
+        self.assertIn("vm.pve_ca_path", result)
+        self.assertNotIn("Provisionar a VM pelo Proxmox", result)
+        self.assertFalse(self.server.api.escritas)
 
     def test_certificado_desconhecido_interrompe_antes_da_escrita(self):
         del self.settings["pve_ca_path"]

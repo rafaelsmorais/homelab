@@ -31,6 +31,12 @@ class Capacidade(unittest.TestCase):
         volumes = [self.pool | {"lv_name": "outro"}, self.pool]
         self.assertEqual(cap.dados_pool(self.cfg, volumes, 48), (30, 7.42, 50))
 
+    def test_leitura_independente_do_idioma_do_no(self):
+        with patch.dict("os.environ", LC_ALL="pt_BR.UTF-8"), patch("subprocess.run") as comando:
+            comando.return_value.stdout = '{"data_percent":"7.42"}'
+            self.assertEqual(cap.consultar("lvs"), {"data_percent": "7.42"})
+            self.assertEqual(comando.call_args.kwargs["env"]["LC_ALL"], "C")
+
     def test_recusa_medidas_ambiguas(self):
         for volumes in ([], [self.pool | {"metadata_percent": ""}],
                         [self.pool | {"data_percent": "NaN"}], [self.pool, self.pool]):

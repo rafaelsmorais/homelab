@@ -14,7 +14,7 @@ PLAYBOOKS := $(wildcard playbooks/*.yml)
 help:
 	@printf '%s\n' \
 	  'make setup               instalar o Ansible em .venv' \
-	  'make init                copiar o exemplo para local/hosts.yml uma vez' \
+	  'make init                criar INVENTORY uma vez (padrão local/hosts.yml)' \
 	  'make check               executar testes locais e validar o exemplo' \
 	  'make lint                conferir as roles e playbooks com ansible-lint' \
 	  'make audit               verificar o índice e o histórico com Gitleaks' \
@@ -34,9 +34,10 @@ setup:
 	"$(VENV)/bin/python" -m pip install -r requirements.txt
 
 init:
-	@umask 077; mkdir -p local && { \
-	  if test -e local/hosts.yml || test -L local/hosts.yml; then echo 'Inventário local preservado.'; \
-	  else set -C; cat $(EXAMPLE) > local/hosts.yml && echo 'Edite local/hosts.yml.'; fi; }
+	@set -eu; umask 077; dest="$(INVENTORY)"; \
+	  if test -e "$$dest" || test -L "$$dest"; then echo 'Inventário existente preservado.'; \
+	  else mkdir -p -- "$$(dirname -- "$$dest")"; set -C; cat $(EXAMPLE) > "$$dest"; \
+	  printf 'Edite %s.\n' "$$dest"; fi
 
 check: test syntax
 	$(PLAY) -i $(EXAMPLE) playbooks/validate.yml
@@ -49,7 +50,8 @@ syntax:
 	  $(PLAY) -i $(EXAMPLE) --syntax-check "$$playbook"; done
 
 lint:
-	ANSIBLE_INVENTORY=$(EXAMPLE) ANSIBLE_LIBRARY="$(CURDIR)/roles/proxmox_vm/library" ansible-lint --offline
+	@test -x "$(VENV)/bin/ansible-lint" || { echo 'Instale requirements-dev.txt no ambiente virtual para usar o lint.' >&2; exit 1; }
+	ANSIBLE_INVENTORY=$(EXAMPLE) ANSIBLE_LIBRARY="$(CURDIR)/roles/proxmox_vm/library" "$(VENV)/bin/ansible-lint" --offline
 
 audit:
 	gitleaks git --no-banner --redact=100 --pre-commit --staged .

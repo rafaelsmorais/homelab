@@ -166,6 +166,43 @@ class Provisionamento(unittest.TestCase):
         self.assertEqual(self.executar(check=True, vm_disk_gib=9), ["expandir scsi0"])
         self.assertEqual(self.api.escritas, [])
 
+    def test_normaliza_apenas_uma_quebra_final_na_marca(self):
+        self.executar()
+        self.api.escritas.clear()
+        marca = self.api.configs[VM]["description"]
+        self.api.configs[VM]["description"] = marca + "\n"
+        self.assertEqual(self.executar(), [])
+        for sufixo in ("\n\n", "\ntexto", " ", "-outra"):
+            self.api.configs[VM]["description"] = marca + sufixo
+            with self.subTest(sufixo=sufixo), self.assertRaisesRegex(pve.ErroProvisionamento, "sem a marca"):
+                self.executar()
+        self.assertEqual(self.api.escritas, [])
+
+    def test_storage_com_numeros_decimais_em_texto(self):
+        chamar = self.api.chamar
+
+        def como_texto(metodo, rota, *args, **kwargs):
+            dados = chamar(metodo, rota, *args, **kwargs)
+            if rota.endswith("/content"):
+                for volume in dados:
+                    volume.update(vmid=str(volume["vmid"]), size=str(volume["size"]))
+            return dados
+
+        with patch.object(self.api, "chamar", side_effect=como_texto):
+            self.executar()
+            self.assertEqual(self.executar(), [])
+            for invalido in (True, 1.5, " +1", "2e10", "1.25", "4G", "٣", None):
+                with self.subTest(tamanho=invalido), self.assertRaisesRegex(pve.ErroProvisionamento, "tamanho exato"):
+                    self.api.tamanho = invalido
+                    self.executar()
+
+    def test_escrita_recusada_nao_e_contada_como_mudanca(self):
+        vm = pve.Provisionador(self.api, self.params, CHAVE)
+        with patch.object(self.api, "chamar", side_effect=pve.ErroProvisionamento("HTTP 403")):
+            with self.assertRaisesRegex(pve.ErroProvisionamento, "403"):
+                vm.escrever("POST", f"{MODELO}/clone", "clonar template", tarefa=True)
+        self.assertEqual(vm.acoes, [])
+
     def test_start_requer_dois_booleanos_e_preserva_vm_ligada(self):
         for params in ({"pve_start": True}, {"pve_start": "true", "pve_isolation_confirmed": True}):
             with self.subTest(params=params), self.assertRaises(pve.ErroProvisionamento):
@@ -239,6 +276,22 @@ class Provisionamento(unittest.TestCase):
         with self.assertRaisesRegex(pve.ErroProvisionamento, "scsi0 é maior"):
             self.executar(vm_disk_gib=3)
         self.assertEqual(self.api.escritas, [])
+
+    def test_impede_compartilhamentos_e_discos_adicionais_antes_do_clone_e_do_start(self):
+        self.api.configs[MODELO].update(serial0="socket", ide3="none,media=cdrom")
+        for vm in (MODELO, VM):
+            if vm == VM:
+                self.executar()
+                self.api.escritas.clear()
+            original = self.api.configs[vm].copy()
+            for campo, valor in (("virtiofs0", "dirid=projetos"), ("parallel0", "/dev/parport0"),
+                                 ("serial0", "/dev/ttyS0"), ("hostpci0", "mapping=gpu"), ("usb1", "host=1-1"),
+                                 ("scsi1", "origem:vm-300-disk-1"), ("ide3", "local:iso/data.iso,media=cdrom")):
+                with self.subTest(vm=vm, campo=campo), self.assertRaises(pve.ErroProvisionamento):
+                    self.api.configs[vm] = original | {campo: valor}
+                    self.executar(pve_start=True, pve_isolation_confirmed=True)
+            self.api.configs[vm] = original
+            self.assertEqual(self.api.escritas, [])
 
     def test_timeout_aguarda_recuperação_sem_escrever_novamente(self):
         with patch.object(pve.time, "monotonic", side_effect=[0, 1, pve.TEMPO_TAREFA + 1]):

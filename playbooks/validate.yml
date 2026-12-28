@@ -1,15 +1,26 @@
 ---
 - name: Validar inventário no controlador sem abrir conexões
-  hosts: localhost
+  hosts: "{{ lab_validation_hosts | default('localhost') }}"
   connection: local
   gather_facts: false
+  strategy: linear
+  run_once: true
   any_errors_fatal: true
   vars:
     lab_agents: "{{ groups.get('agents', []) }}"
     lab_services: "{{ groups.get('services', []) }}"
     lab_guests: "{{ lab_agents + lab_services }}"
     lab_config: "{{ lab_guests | map('extract', hostvars) | list }}"
+    requested_target: "{{ lab_provision_target | default(lab_target | default('agents')) }}"
   tasks:
+    - name: Recusar uma solicitação para um grupo ausente ou inválido
+      ansible.builtin.assert:
+        that:
+          - requested_target in ['agents', 'services']
+          - groups.get(requested_target, []) | length > 0
+        fail_msg: Selecione em lab_target um grupo agents ou services com pelo menos uma VM.
+      when: lab_target is defined or lab_provision_target is defined
+
     - name: Conferir a separação dos grupos
       ansible.builtin.assert:
         that:
@@ -23,22 +34,30 @@
     - name: Conferir a identidade e os recursos das VMs
       ansible.builtin.assert:
         that:
-          - item is match('^[a-z][a-z0-9-]{0,61}[a-z0-9]$')
-          - vm.ansible_host is string and vm.ansible_host | length > 0
-          - vm.ansible_user is match('^[a-z_][a-z0-9_-]{0,30}$') and vm.ansible_user != 'root'
-          - vm.vm_id is integer and 100 <= vm.vm_id <= 999999999
-          - vm.pve_template_id is integer and 100 <= vm.pve_template_id <= 999999999 and vm.pve_template_id != vm.vm_id
-          - vm.vm_cores is integer and vm.vm_cores > 0
-          - vm.vm_memory_mib is integer and vm.vm_memory_mib > 0
-          - vm.vm_disk_gib is integer and vm.vm_disk_gib > 0
-          - vm.vm_bridge is string and vm.vm_bridge | length > 0
-          - vm.vm_ipconfig is string and vm.vm_ipconfig | length > 0
-          - vm.pve_isolation_confirmed is boolean
+          - item is match('^[a-z][a-z0-9-]{0,61}[a-z0-9]\Z')
+          - vm.ansible_host is defined and vm.ansible_host is string and vm.ansible_host is match('^\S+\Z')
+          - vm.ansible_port | default(22) | string is match('^[0-9]+\Z')
+            and 1 <= vm.ansible_port | default(22) | int <= 65535
+          - vm.ansible_user is defined and vm.ansible_user is string
+            and vm.ansible_user is match('^[a-z_][a-z0-9_-]{0,30}\Z') and vm.ansible_user != 'root'
+          - vm.vm_id is defined and vm.vm_id is integer and 100 <= vm.vm_id <= 999999999
+          - vm.pve_template_id is defined and vm.pve_template_id is integer
+            and 100 <= vm.pve_template_id <= 999999999 and vm.pve_template_id != vm.vm_id
+          - vm.vm_cores is defined and vm.vm_cores is integer and vm.vm_cores >= 1
+          - vm.vm_memory_mib is defined and vm.vm_memory_mib is integer and vm.vm_memory_mib >= 16
+          - vm.vm_disk_gib is defined and vm.vm_disk_gib is integer and vm.vm_disk_gib >= 1
+          - vm.vm_cpu is undefined or (vm.vm_cpu is string and vm.vm_cpu is match(identifier))
+          - vm.vm_bridge is defined and vm.vm_bridge is string
+            and vm.vm_bridge is match('^[a-zA-Z][a-zA-Z0-9_.-]{0,14}\Z')
+          - vm.pve_isolation_confirmed is defined and vm.pve_isolation_confirmed is boolean
           - vm.pve_start | default(false) is boolean
-          - vm.pve_url is match('^https://[^/@?# ]+/?$')
-          - vm.pve_node is string and vm.pve_node | length > 0
-          - vm.pve_storage is string and vm.pve_storage | length > 0
-          - vm.pve_pubkey_file is string and vm.pve_pubkey_file is match('^/')
+          - vm.pve_node is defined and vm.pve_node is string
+            and vm.pve_node is match('^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\Z')
+          - vm.pve_storage is defined and vm.pve_storage is string and vm.pve_storage is match(identifier)
+          - vm.pve_pubkey_file is defined and vm.pve_pubkey_file is string and vm.pve_pubkey_file.startswith('/')
+          - vm.pve_ca_path is undefined or (vm.pve_ca_path is string and vm.pve_ca_path.startswith('/'))
+          - vm.agent_tools_cache_dir is undefined or
+            (vm.agent_tools_cache_dir is string and (vm.agent_tools_cache_dir == '' or vm.agent_tools_cache_dir.startswith('/')))
           - vm.vm_vlan is not defined or (vm.vm_vlan is integer and 1 <= vm.vm_vlan <= 4094)
           - vm.hermes_enabled | default(false) is boolean
           - vm.hermes_chromium | default(false) is boolean
@@ -46,29 +65,59 @@
           - vm.agent_tools_providers | default([]) | type_debug == 'list'
           - vm.agent_tools_providers | default([]) | unique | length == vm.agent_tools_providers | default([]) | length
           - vm.agent_tools_providers | default([]) | difference(['codex', 'opencode', 'antigravity']) | length == 0
-        fail_msg: "Conferir a entrada '{{ item }}' em relação ao exemplo."
+        fail_msg: "Corrija o campo indicado na entrada '{{ item }}' do inventário. Consulte inventory/example.yml."
         quiet: true
       vars:
         vm: "{{ hostvars[item] }}"
+        identifier: '^[a-zA-Z0-9][a-zA-Z0-9_.-]*\Z'
+      loop: "{{ lab_guests }}"
+
+    - name: Conferir a origem HTTPS da API
+      ansible.builtin.assert:
+        that:
+          - vm.pve_url is defined and vm.pve_url is string and vm.pve_url is match(https_origin, ignorecase=true)
+          - pve_port is none or 1 <= pve_port <= 65535
+        fail_msg: "Defina pve_url como a origem HTTPS do Proxmox com porta opcional válida em '{{ item }}'."
+        quiet: true
+      vars:
+        vm: "{{ hostvars[item] }}"
+        https_origin: '^https://(?:\[[^]\s/@?#]+\]|[^:/@?#\s\[\]\x00-\x1f\x7f]+)(?::[0-9]+)?/?\Z'
+        pve_port: "{{ vm.pve_url | ansible.builtin.urlsplit('port') }}"
+      loop: "{{ lab_guests }}"
+
+    - name: Conferir o formato da rede Cloud-Init
+      ansible.builtin.assert:
+        that:
+          - ipconfig is string and (ipconfig == 'ip=dhcp' or ipconfig is match(ipconfig_static))
+        fail_msg: "Em '{{ item }}', use vm_ipconfig no formato ip=dhcp ou ip=IPv4/CIDR,gw=IPv4."
+        quiet: true
+      vars:
+        ipconfig: "{{ hostvars[item].vm_ipconfig | default(none) }}"
+        octet: '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])'
+        ipv4: '{{ octet }}(?:\.{{ octet }}){3}'
+        ipconfig_static: '^ip={{ ipv4 }}/(?:[0-2]?[0-9]|3[0-2]),gw={{ ipv4 }}\Z'
       loop: "{{ lab_guests }}"
 
     - name: Impedir colisões e manter um único nó e template por inventário
       ansible.builtin.assert:
         that:
           - lab_config | map(attribute='vm_id') | unique | length == lab_guests | length
-          - lab_config | map(attribute='ansible_host') | unique | length == lab_guests | length
+          - ssh_hosts | zip(ssh_ports) | unique | length == lab_guests | length
           - lab_config | map(attribute='pve_node') | unique | length == 1
           - lab_config | map(attribute='pve_url') | unique | length == 1
           - lab_config | map(attribute='pve_template_id') | unique | length == 1
           - lab_config | map(attribute='pve_storage') | unique | length == 1
-        fail_msg: Confira se os VMIDs e destinos SSH são únicos e se todas as VMs usam a mesma infraestrutura.
+        fail_msg: Confira se os VMIDs e os pares de endereço e porta SSH são únicos e se todas as VMs usam a mesma infraestrutura.
+      vars:
+        ssh_hosts: "{{ lab_config | map(attribute='ansible_host') | map('lower') | list }}"
+        ssh_ports: "{{ lab_config | map(attribute='ansible_port', default=22) | map('int') | list }}"
 
     - name: Conferir o orçamento declarado de RAM
       ansible.builtin.assert:
         that:
-          - capacity_total_mib is integer and capacity_total_mib > 0
-          - capacity_reserve_mib is integer and capacity_reserve_mib > 0
-          - capacity_other_mib is integer and capacity_other_mib >= 0
+          - capacity_total_mib is defined and capacity_total_mib is integer and capacity_total_mib > 0
+          - capacity_reserve_mib is defined and capacity_reserve_mib is integer and capacity_reserve_mib > 0
+          - capacity_other_mib is defined and capacity_other_mib is integer and capacity_other_mib >= 0
           - capacity_free_mib >= 0
         success_msg: >-
           Projeção do inventário (MiB). VMs {{ capacity_requested_mib }},
@@ -81,9 +130,21 @@
         capacity_requested_mib: "{{ lab_config | map(attribute='vm_memory_mib') | sum }}"
         capacity_free_mib: "{{ capacity_total_mib - capacity_reserve_mib - capacity_other_mib - capacity_requested_mib }}"
 
-    - name: Recusar uma solicitação para um grupo ausente
+    - name: Exigir um destino explícito e verificar todos os alvos antes do provisionamento
       ansible.builtin.assert:
         that:
-          - lab_target in ['agents', 'services']
-          - groups.get(lab_target, []) | length > 0
-      when: lab_target is defined
+          - vm.lab_target | default('agents') == requested_target
+          - vm.ansible_connection | default('local') == 'local'
+          - vm.pve_url | ansible.builtin.urlsplit('hostname') is not search('(?:^|[.])invalid[.]?\Z', ignorecase=true)
+          - not (vm.pve_start | default(false)) or vm.pve_isolation_confirmed
+          - vm.pve_pubkey_file is ansible.builtin.file
+          - vm.pve_ca_path is undefined or vm.pve_ca_path is ansible.builtin.file
+        fail_msg: >-
+          Em '{{ item }}', confira lab_target e use conexão local e uma pve_url real.
+          Para ligar a VM, confirme o isolamento externo com pve_isolation_confirmed.
+          Confira também o arquivo indicado em pve_pubkey_file e, se definido, pve_ca_path.
+        quiet: true
+      vars:
+        vm: "{{ hostvars[item] }}"
+      loop: "{{ groups.get(requested_target, []) }}"
+      when: lab_provision_target is defined

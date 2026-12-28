@@ -9,11 +9,19 @@ Uma estação Linux deve conseguir preparar e reconstruir uma VM de agentes em u
 | Fase | Entrega | Como aceitar | Situação |
 |---|---|---|---|
 | 1. Inventário | Exemplo público e configuração privada por ambiente | `make init` preserva edições. `make validate` recusa VMIDs repetidos, grupos sobrepostos e déficits de RAM. | Implementada |
-| 2. Infraestrutura | Clone completo, disco expansível, configuração de rede da VM e acesso por chave | `make plan` só lê a API. O clone fica desligado. A segunda aplicação não escreve. Uma VM alheia é recusada. | Testada com API simulada |
+| 2. Infraestrutura | Clone completo, disco expansível, configuração de rede da VM e acesso por chave | `make plan` só lê a API. O clone fica desligado. A segunda aplicação não escreve. Uma VM alheia é recusada. | Testada em Proxmox VE 9.3.1 isolado |
 | 3. Agentes | Dependências Debian, T3, CLIs selecionadas e Hermes opcional | `make agents`, `make verify`, uma segunda aplicação sem mudanças e uma verificação após novo boot. | Testada em VM KVM |
-| 4. Serviços | Somente a estrutura em grupo separado | `make provision-services` usa a API. A VM de serviços não aparece como alvo de `agents` ou `verify`. | Testada com API simulada |
+| 4. Serviços | Somente a estrutura em grupo separado | `make provision-services` usa a API. A VM de serviços não aparece como alvo de `agents` ou `verify`. | Testada em Proxmox VE 9.3.1 isolado |
 | 5. Piloto por ambiente | Um clone com ID livre, sem dados de produção | Validar no Proxmox de destino as ACLs, storage, Cloud-Init, rede e carga real. | Pendente por instalação |
 | 6. Recuperação | Outro clone, novas identidades e recuperação de dados revisados | Demonstrar que os projetos e o estado necessário retornam de backup independente. Registrar tempo e eventuais passos manuais. | Pendente por instalação |
+
+## O que já foi testado
+
+- Um clone limpo do Git passou pela instalação do controlador, pelos testes e pela criação e validação do inventário de exemplo.
+- Um servidor HTTPS local simulou a API do Proxmox. O Ansible executou o plano, o clone, a reaplicação e o start em grupos separados. O teste também verificou a recusa de certificado desconhecido. O simulador cobre ainda respostas inválidas, falhas e tentativas de uma segunda VM sem autorização.
+- Um nó Proxmox VE 9.3.1 em KVM aninhado executou o fluxo com um token de privilégios separados, a CA do cluster e LVM-thin. O teste criou um template Debian 13, fez clones completos em duas bridges isoladas, expandiu os discos para 48 e 32 GiB e confirmou que ambos permaneciam desligados até a etapa de start. O Ansible recusou o start sem confirmação de isolamento. A reaplicação de provisionamento e start de cada grupo terminou sem mudanças. O controlador não fez login nem instalou aplicações na VM de serviços. Os testes com VMID alheio, nome repetido e mudança de CPU com a VM ligada foram recusados pela role. O script de capacidade reconheceu os dois limites de memória e o uso do pool. O piloto no nó de destino continua necessário.
+- Em VMs KVM descartáveis com Debian 13, a aplicação por SSH instalou o T3, os três provedores e os opcionais Hermes e Chromium. A reaplicação após novo boot, sem internet, terminou com `changed=0`. Ao remover um auxiliar do Codex, `make verify` detectou a ausência e `make agents` reparou a instalação a partir do cache. Perfis de teste foram preservados.
+- O Hermes consultou o T3 pelo terminal com um modelo simulado localmente. O Chromium executou uma página local sem desktop. O Hermes manteve a restrição de [execução sem supervisão](hermes.md#chromium-opcional). As credenciais e sessões reais dos provedores ficam para o piloto.
 
 ## Primeiro piloto no Proxmox de destino
 

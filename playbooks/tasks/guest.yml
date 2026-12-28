@@ -2,11 +2,12 @@
 - name: Confirmar o alvo antes de qualquer conexão SSH
   ansible.builtin.assert:
     that:
-      - inventory_hostname in groups['agents']
+      - inventory_hostname in groups.get('agents', [])
       - inventory_hostname not in groups.get('services', [])
       - ansible_connection == 'ssh'
-      - pve_isolation_confirmed
-      - "'.invalid' not in ansible_host"
+      - pve_isolation_confirmed | default(false) is sameas true
+      - ansible_host is defined and ansible_host is string and ansible_host is match('^\S+\Z')
+      - ansible_host is not search('(?:^|[.])invalid[.]?\Z', ignorecase=true)
     fail_msg: Revise o endereço SSH e o isolamento externo da VM de agentes.
 
 - name: Obter os fatos necessários do convidado

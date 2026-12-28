@@ -1,6 +1,13 @@
 ---
 - name: Validar os parâmetros do laboratório
   ansible.builtin.import_playbook: validate.yml
+  vars:
+    lab_provision_target: "{{ lab_target | default('agents') }}"
+    # Inclui o grupo para que --limit não pule a validação executada no controlador.
+    lab_validation_hosts: >-
+      {{ 'localhost:' ~ lab_provision_target
+         if lab_provision_target in ['agents', 'services'] and groups.get(lab_provision_target, [])
+         else 'localhost:all' }}
 
 - name: Provisionar um grupo pela API sem executar tarefas nos convidados
   hosts: "{{ lab_target | default('agents') }}"
@@ -11,14 +18,12 @@
   vars:
     ansible_python_interpreter: "{{ ansible_playbook_python }}"
   pre_tasks:
-    - name: Exigir um destino explícito e um endpoint real
+    - name: Restringir a execução local ao grupo escolhido
       ansible.builtin.assert:
         that:
           - lab_target | default('agents') in ['agents', 'services']
-          - inventory_hostname in groups[lab_target | default('agents')]
+          - inventory_hostname in groups.get(lab_target | default('agents'), [])
           - ansible_connection == 'local'
-          - "'.invalid' not in pve_url"
-          - not (pve_start | default(false)) or pve_isolation_confirmed
-        fail_msg: Revise o destino, a URL da API e a confirmação de isolamento antes de iniciar uma VM.
+        fail_msg: Execute esta etapa no controlador para uma VM do grupo escolhido.
   roles:
     - proxmox_vm

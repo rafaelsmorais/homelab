@@ -16,7 +16,7 @@ Antes de ligar, verifique na camada externa ao convidado os bloqueios para as re
 saldo = capacity_total_mib - capacity_reserve_mib - capacity_other_mib - soma(vm_memory_mib)
 ```
 
-Use a memória total utilizável do nó. `capacity_reserve_mib` inclui o sistema do host, a virtualização e a margem desejada. Conte em `capacity_other_mib` somente os convidados fora do inventário. O playbook recusa um orçamento negativo. A simulação não mede pressão, swap, CPU, E/S ou uso instantâneo. Dimensione para os picos.
+Use a memória total utilizável do nó. `capacity_reserve_mib` inclui o sistema do host, a virtualização e a margem desejada. Conte em `capacity_other_mib` somente os convidados fora do inventário. O playbook recusa um orçamento negativo. A simulação não mede pressão, swap, CPU, E/S ou uso instantâneo. Dimensione para os picos. Os 2560 MiB do exemplo permitiram testar a instalação numa VM isolada. Compilações, vários provedores ativos e abas do Chromium podem esgotar essa memória. Verifique `free -h` e `swapon --show` no convidado durante uma tarefa representativa. O projeto não cria swap.
 
 ### Medição opcional em um nó com LVM-thin
 
@@ -35,7 +35,7 @@ A triagem consulta a configuração da API com `pvesh get`, o LVM com `lvs` e a 
 | 1 | Saldo negativo ou limite do pool atingido. Rever o dimensionamento. |
 | 2 | Argumentos, ambiente ou dados insuficientes. Conferir as condições locais. |
 
-Outros tipos de storage exigem análise própria. Este script é independente do provisionador e não exige conceder SSH do host ao Ansible.
+A projeção considera os blocos já alocados e o crescimento integral dos novos discos. Verifique separadamente o crescimento possível de volumes thin existentes e snapshots. Outros tipos de storage exigem análise própria. Este script é independente do provisionador e não exige conceder SSH do host ao Ansible.
 
 ## Acesso inicial e manutenção
 

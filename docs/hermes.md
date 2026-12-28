@@ -48,13 +48,17 @@ The role launcher defaults `HERMES_HOME` to `~/.local/share/hermes-ansible/profi
 create data in the selected profile. The role manages its own files and rejects an
 independent command at `~/.local/bin/hermes` to preserve that installation.
 
-After configuring a model provider for the selected profile, run a query from the T3
-project directory on the VM. Replace the example path with the project path on the
-guest.
+After configuring a model provider for the selected profile, choose a disposable
+T3 project on the VM. The query can send thread metadata to the configured
+provider. Use only data you are allowed to share.
+
+Replace the path with the guest project's directory. Keep the single quotes
+around the prompt so the terminal that Hermes opens can expand `$PWD`.
 
 ```sh
 cd /path/to/project &&
-    "$HOME/.local/bin/hermes" chat --oneshot -q 'Use the terminal to run t3 thread list --project "$PWD" --json and summarize the result.'
+  "$HOME/.local/bin/hermes" chat --oneshot \
+    -q 'Use the terminal to run t3 thread list --project "$PWD" --json and summarize the result.'
 ```
 
 `--oneshot` exits the client after the query. If the profile has no active gateway or

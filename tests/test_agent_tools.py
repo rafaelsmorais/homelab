@@ -747,6 +747,51 @@ class AgentToolsPlaybookTests(unittest.TestCase):
                 self.assertEqual(command.readlink(), target)
                 command.unlink()
 
+    def test_node_preflight_preserves_independent_installation(self):
+        command = self.home / ".local/bin/node"
+        command.parent.mkdir(parents=True)
+        command.write_text("independent")
+        self.run_role("prerequisites", extra_vars={"agent_tools_providers": ["codex"]})
+        output = self.run_role("prerequisites", ok=False)
+        self.assertIn("comando node", output)
+        self.assertEqual(command.read_text(), "independent")
+
+    def test_antigravity_installs_node_from_cache_and_checks_t3_path(self):
+        manifest = yaml.safe_load((SCRIPTS.parent / "vars/main.yml").read_text())
+        packages = yaml.safe_load((ROOT / "roles/agent_base/defaults/main.yml").read_text())
+        self.assertIn("libatomic1", packages["agent_base_packages"])
+        node = manifest["agent_tools_releases"]["node"]
+        entry = f"node-v{node['version']}-linux-x64/bin/node"
+        self.assertEqual(node["entrypoint"], entry)
+        self.assertIn(entry, node["executables"])
+        binary = self.base / "stub"
+        binary.write_text(f'#!/bin/sh\n[ "$1" = --version ] || exit 1\necho v{node["version"]}\n')
+        binary.chmod(0o700)
+        archive = self.base / node["archive"]
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(binary, arcname=entry)
+        node["sha256"] = hashlib.sha256(archive.read_bytes()).hexdigest()
+        node["executables"][entry] = hashlib.sha256(binary.read_bytes()).hexdigest()
+        options = {
+            "agent_tools_providers": ["antigravity"],
+            "agent_tools_cache_dir": str(self.base),
+            "agent_tools_releases": {"node": node},
+            "agent_tools_name": "{{ agent_tools_selected[1] }}",
+        }
+        command = self.home / ".local/bin/node"
+        command.parent.mkdir(parents=True)
+        (self.home / ".local/share/agent-tools/releases").mkdir(parents=True)
+        preview = self.run_role("install", extra_vars=options, check=True)
+        self.assertIn("Instalaria node", preview)
+        self.assertFalse(command.is_symlink())
+        output = self.run_role("install", extra_vars=options)
+        self.assertNotIn("RUNNING HANDLER", output)
+        self.assertTrue(command.is_symlink())
+        self.run_role("verify_release", extra_vars=options)
+        self.assertIn("changed=0", self.run_role("install", extra_vars=options))
+        wrong_path = dict(options, agent_tools_systemd_env={"PATH": str(self.bin_dir)})
+        self.run_role("verify_release", extra_vars=wrong_path, ok=False)
+
     def test_github_cli_from_cache_without_providers_or_service_restart(self):
         manifest = yaml.safe_load((SCRIPTS.parent / "vars/main.yml").read_text())
         gh = manifest["agent_tools_releases"]["gh"]

@@ -660,6 +660,25 @@ class AgentToolsPlaybookTests(unittest.TestCase):
             data["connectTunnel"] = connect_tunnel
         path.write_text(json.dumps(data), encoding="utf-8")
 
+    def test_github_cli_preflight_respects_selection_and_independent_commands(self):
+        command = self.home / ".local/bin/gh"
+        command.parent.mkdir(parents=True)
+        root = self.home / ".local/share/agent-tools"
+        (root / "gh-other").mkdir(parents=True)
+        outside = root.parent / "independent"
+        outside.write_bytes(b"independent")
+        outside.chmod(0o700)
+        invalid = self.run_role("prerequisites", extra_vars={"agent_tools_github_cli": "false"}, ok=False)
+        self.assertIn("agent_tools_github_cli is boolean", invalid)
+        for target in (outside, root / "gh-other/../../independent", root / "t3-custom"):
+            with self.subTest(target=target):
+                command.symlink_to(target)
+                self.run_role("prerequisites", extra_vars={"agent_tools_github_cli": False})
+                output = self.run_role("prerequisites", extra_vars={"agent_tools_github_cli": True}, ok=False)
+                self.assertIn("instalação independente", output)
+                self.assertEqual(command.readlink(), target)
+                command.unlink()
+
     def test_github_cli_from_cache_without_providers_or_service_restart(self):
         manifest = yaml.safe_load((SCRIPTS.parent / "vars/main.yml").read_text())
         gh = manifest["agent_tools_releases"]["gh"]
@@ -685,17 +704,6 @@ class AgentToolsPlaybookTests(unittest.TestCase):
         command.parent.mkdir(parents=True)
         root = self.home / ".local/share/agent-tools"
         (root / "releases").mkdir(parents=True)
-        (root / "gh-other").mkdir()
-        outside = root.parent / "independent"
-        outside.symlink_to(binary)
-        for target in (binary, root / "gh-other/../../independent"):
-            with self.subTest(target=target):
-                command.symlink_to(target)
-                self.assertTrue(command.samefile(binary))
-                output = self.run_role("prerequisites", extra_vars=options, ok=False)
-                self.assertIn("instalação independente", output)
-                self.assertEqual(command.readlink(), target)
-                command.unlink()
         self.assertIn("Instalaria gh", self.run_role("install", extra_vars=options, check=True))
         self.assertFalse(command.is_symlink())
 

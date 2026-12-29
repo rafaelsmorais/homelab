@@ -67,7 +67,7 @@ agents running under that account. Keep credentials out of the inventory.
 
 Setting `agent_tools_github_cli: false` stops installation and verification. It
 leaves the command, release and account data in place. See
-[removal](removal.md#remove-tools-in-place) to retire a managed link.
+[Adjust tool selection](removal.md#adjust-tool-selection) to retire the managed link.
 
 ## T3 Code service and verification
 
@@ -118,7 +118,7 @@ machine policy is loaded and allows an optional active `connectTunnel`. When it 
 listener, and the runtime state file to identify the same process running the pinned
 binary. Recheck that assumption when updating T3.
 
-`make verify` uses the same provider selection as `make agents`. It checks the local
+`make verify` uses the same tool selection as `make agents`. It checks the local
 installation without opening provider profiles or requesting pairing credentials.
 Provider sign-in and model calls require separate runtime testing. After installation,
 follow the instructions for [Codex](https://t3.codes/docs/providers-codex),

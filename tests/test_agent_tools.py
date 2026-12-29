@@ -702,6 +702,16 @@ class AgentToolsPlaybookTests(unittest.TestCase):
             self.assertFalse(any(line.startswith("knownhostscommand ") for line in settings))
 
         original = config.read_text()
+        personal = (
+            "Host github.com\n"
+            "  HostKeyAlias [ssh.github.com]:443\n"
+            "  IdentityFile ~/.ssh/example-identity\n"
+            "  IdentitiesOnly yes\n"
+            "Host *\n"
+        )
+        config.write_text(personal + original)
+        self.assertIn("changed=0", self.run_role("github_ssh", extra_vars=verify))
+        self.assertEqual(config.read_text(), personal + original)
         for setting in ("Port 22", "FingerprintHash md5", "HostKeyAlias alternate"):
             with self.subTest(setting=setting):
                 config.write_text(f"Host github.com\n  {setting}\nHost *\n" + original)
@@ -795,6 +805,11 @@ class AgentToolsPlaybookTests(unittest.TestCase):
         self.assertIn("changed=0", self.run_role("install", extra_vars=options))
         wrong_path = dict(options, agent_tools_systemd_env={"PATH": str(self.bin_dir)})
         self.run_role("verify_release", extra_vars=wrong_path, ok=False)
+        other_node = self.bin_dir / "node"
+        other_node.write_text("#!/bin/sh\necho v0.0.1\n")
+        other_node.chmod(0o700)
+        output = self.run_role("verify_release", extra_vars=wrong_path, ok=False)
+        self.assertIn("v0.0.1", output)
 
     def test_github_cli_from_cache_without_providers_or_service_restart(self):
         manifest = yaml.safe_load((SCRIPTS.parent / "vars/main.yml").read_text())

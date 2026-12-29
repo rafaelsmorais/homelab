@@ -134,6 +134,9 @@ below first. Here `~` refers to the managed SSH user's home.
 
 | Guest file | What `make agents` changes |
 | --- | --- |
+| `/etc/ssh/ssh_config.d/10-homelab-github.conf` | Routes the managed account's Git connections to [GitHub over SSH on port 443](agent-tools.md#github-ssh-on-port-443). |
+| `/etc/ssh/homelab-github-host-key` | Installs the helper that checks GitHub's Ed25519 host fingerprint. |
+| `~/.local/bin/node` | Links the pinned [Node.js runtime](agent-tools.md#nodejs-for-antigravity) when Antigravity is selected. An independent command at this path blocks installation. |
 | `/etc/t3code/policy.json` | Absent by default (`agent_tools_t3_connect: true`), removing a prior role-managed blocking policy. When `agent_tools_t3_connect: false`, writes the role-managed blocking policy. Both modes fail before mutating if an unrelated external policy exists. |
 | `~/.config/systemd/user/t3code.service` | Installs the user unit, enables it and starts T3. |
 | `~/.t3/service.env` | Updates the `agent_tools` block for local access and sets file permissions to `0600`. |

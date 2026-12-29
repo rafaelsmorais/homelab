@@ -4,5 +4,6 @@ agent_tools_providers:
   - opencode
   - antigravity
 
+agent_tools_github_cli: false
 agent_tools_cache_dir: ""
 agent_tools_t3_connect: true

@@ -12,7 +12,7 @@
   tasks:
     - name: Conferir o convidado
       ansible.builtin.import_tasks: tasks/guest.yml
-    - name: Validar a instalação do T3 e dos provedores
+    - name: Validar a instalação do T3 e das ferramentas selecionadas
       ansible.builtin.import_role:
         name: agent_tools
         tasks_from: verify

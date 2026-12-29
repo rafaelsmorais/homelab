@@ -27,6 +27,10 @@ Edit the private inventory on the controller. Review all affected hosts in
 - Remove individual names from `agent_tools_providers` or set it to `[]` to
   remove all managed provider links from the user's command directory while
   keeping T3. Installed releases, profiles and independent commands remain.
+- Set `agent_tools_github_cli: false` to stop managing GitHub CLI. To take it off
+  the managed path, inspect `~/.local/bin/gh` as the SSH user on the guest and
+  unlink only the shortcut to the managed `gh` release. This preserves
+  `~/.config/gh` and any stored authentication. Revoke access separately.
 - To opt out of T3 Connect, set `agent_tools_t3_connect: false` and apply below.
   The role publishes `/etc/t3code/policy.json` with `limits.connect: false` and
   restarts T3 so remote access uses SSH only. To also clear stored T3 Connect
@@ -84,7 +88,7 @@ inventory as described [below](#retire-a-vm). Pause T3 and close Hermes and
 provider sessions. Revoke any credentials being retired while you still have
 access to their issuers.
 
-1. As the SSH user, inspect `~/.local/bin/{t3,codex,opencode,agy,hermes}`
+1. As the SSH user, inspect `~/.local/bin/{t3,gh,codex,opencode,agy,hermes}`
    with `readlink`. Unlink only shortcuts pointing into the managed directories
    below. Preserve independent commands and any links of uncertain origin.
 2. Confirm the unit's path with

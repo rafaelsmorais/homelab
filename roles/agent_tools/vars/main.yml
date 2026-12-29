@@ -25,7 +25,19 @@ agent_tools_policy:
   limits:
     connect: false
 
+agent_tools_selected: "{{ ['t3'] + agent_tools_providers + (['gh'] if agent_tools_github_cli else []) }}"
+agent_tools_release_handlers: "{{ [] if agent_tools_name == 'gh' else ['Reiniciar serviço de usuário T3 Code'] }}"
+
 agent_tools_releases:
+  gh:
+    version: "2.108.0"
+    archive: gh.tar.gz
+    url: https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz
+    sha256: 09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e
+    command: gh
+    entrypoint: gh_2.108.0_linux_amd64/bin/gh
+    executables:
+      gh_2.108.0_linux_amd64/bin/gh: 2b97bfda7384af0f6015b4dbe90e5179e85d875e0f074d83b29a38c62ac11bba
   t3:
     version: "0.1.18"
     archive: t3.tar.gz

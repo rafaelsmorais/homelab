@@ -163,6 +163,20 @@ class Inventario(unittest.TestCase):
         self.target["pve_isolation_confirmed"] = "false"
         self.assertIn("identidade e os recursos", self.execute(ok=False))
 
+    def test_github_cli_is_a_per_agent_boolean_not_a_provider(self):
+        self.assertIs(self.target["agent_tools_github_cli"], True)
+        self.assertNotIn("agent_tools_github_cli", self.other)
+        self.target["agent_tools_providers"] = []
+        self.execute()
+        self.target.pop("agent_tools_github_cli")
+        self.execute()
+        with patch.dict(self.target, agent_tools_github_cli="false"):
+            self.assertIn("agent_tools_github_cli", self.execute(ok=False))
+        with patch.dict(self.other, agent_tools_github_cli=True):
+            self.assertIn("lab-services", self.execute(ok=False))
+        with patch.dict(self.target, agent_tools_providers=["gh"]):
+            self.assertIn("agent_tools_providers", self.execute(ok=False))
+
     def test_t3_connect_opt_out_accepts_booleans_and_rejects_other_types(self):
         for value in (True, False):
             with self.subTest(value=value):

@@ -13,6 +13,8 @@
     that:
       - >-
         not agent_tools_existing.stat.exists or
-        (agent_tools_existing.stat.islnk and agent_tools_existing.stat.lnk_target.startswith(agent_tools_root ~ '/'))
+        (agent_tools_existing.stat.islnk and
+         agent_tools_existing.stat.lnk_target.startswith(agent_tools_root ~ '/' ~ agent_tools_name ~ '-') and
+         '..' not in agent_tools_existing.stat.lnk_target.split('/'))
     fail_msg: "Revise o comando {{ agent_tools_release.command }} já existente. A role não substitui uma instalação independente."
     quiet: true

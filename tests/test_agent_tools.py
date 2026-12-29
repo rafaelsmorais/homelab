@@ -683,12 +683,19 @@ class AgentToolsPlaybookTests(unittest.TestCase):
         }
         command = self.home / ".local/bin/gh"
         command.parent.mkdir(parents=True)
-        (self.home / ".local/share/agent-tools/releases").mkdir(parents=True)
-
-        command.symlink_to(binary)
-        self.assertIn("instalação independente", self.run_role("prerequisites", extra_vars=options, ok=False))
-        self.assertEqual(command.readlink(), binary)
-        command.unlink()
+        root = self.home / ".local/share/agent-tools"
+        (root / "releases").mkdir(parents=True)
+        (root / "gh-other").mkdir()
+        outside = root.parent / "independent"
+        outside.symlink_to(binary)
+        for target in (binary, root / "gh-other/../../independent"):
+            with self.subTest(target=target):
+                command.symlink_to(target)
+                self.assertTrue(command.samefile(binary))
+                output = self.run_role("prerequisites", extra_vars=options, ok=False)
+                self.assertIn("instalação independente", output)
+                self.assertEqual(command.readlink(), target)
+                command.unlink()
         self.assertIn("Instalaria gh", self.run_role("install", extra_vars=options, check=True))
         self.assertFalse(command.is_symlink())
 

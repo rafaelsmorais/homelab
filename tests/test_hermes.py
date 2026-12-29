@@ -149,7 +149,7 @@ class Hermes(unittest.TestCase):
             'case " $* " in\n'
             '  *" show "*) printf "LoadState=loaded\\nActiveState=active\\nUnitFileState=enabled\\n" ;;\n'
             '  *" is-enabled "*) echo enabled ;;\n'
-            '  *" restart "*) echo restart >> "$ACTIONS" ;;\n'
+            '  *" restart "*) test "$FAIL_RESTART" != yes || exit 1; echo restart >> "$ACTIONS" ;;\n'
             '  *" daemon-reload "*) : ;;\n'
             '  *) exit 1 ;;\n'
             'esac\n'
@@ -172,6 +172,23 @@ class Hermes(unittest.TestCase):
         variables["hermes_webapp_public_url"] = "https://new.example.invalid"
         self.run_playbook(tasks, variables=variables, environment=environment)
         self.assertEqual(actions.read_text().splitlines(), ["restart", "restart"])
+
+        # A connector-only change leaves the policy digest untouched. Recovery
+        # must retry a failed restart, clear the marker, then remain idle.
+        variables["hermes_mobile_connector"] = True
+        pending = home / ".local/share/hermes-ansible/mobile-restart-pending"
+        pending.touch()
+        self.run_playbook(tasks, variables=variables, environment=environment, check=True)
+        self.assertTrue(pending.exists())
+        self.run_playbook(
+            tasks, variables=variables, environment=dict(environment, FAIL_RESTART="yes"), ok=False,
+        )
+        self.assertTrue(pending.exists())
+        self.run_playbook(tasks, variables=variables, environment=environment)
+        self.assertFalse(pending.exists())
+        replay = self.run_playbook(tasks, variables=variables, environment=environment)
+        self.assertRegex(replay, r"\bchanged=0\b")
+        self.assertEqual(actions.read_text().splitlines(), ["restart"] * 3)
 
     def test_deselection_removes_only_the_owned_links_even_after_partial_setup(self):
         home = self.base / "agent home"
@@ -316,3 +333,29 @@ class Hermes(unittest.TestCase):
         )
         self.assertIn("Would reconcile the pinned Mobile connector", output)
         self.assertFalse(home.exists())
+
+    def test_mobile_connector_failure_hides_profile_and_cli_output(self):
+        source = self.release / "source"
+        executable = source / ".venv/bin/python"
+        executable.parent.mkdir(parents=True)
+        (source / "install-stamp.json").write_text("{}")
+        called = self.base / "called"
+        executable.write_text(
+            '#!/bin/sh\n'
+            'touch "$CALLED"\n'
+            'echo private-fixture-output\n'
+            'echo private-fixture-error >&2\n'
+            'exit 1\n'
+        )
+        executable.chmod(0o700)
+        tasks = [{
+            "ansible.builtin.include_role": {"name": "hermes", "tasks_from": "mobile-connector"},
+            "vars": {"_hermes_release": str(self.release), "_hermes_mobile_mode": "verify"},
+        }]
+        output = self.run_playbook(
+            tasks, variables={"ansible_facts": {"user_dir": str(self.base / "agent")}},
+            environment={"CALLED": str(called)}, ok=False,
+        )
+        self.assertTrue(called.is_file())
+        self.assertIn("pending gateway restart", output)
+        self.assertNotIn("private-fixture", output)

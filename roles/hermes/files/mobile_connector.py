@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import stat
 import subprocess
 import sys
 
@@ -13,13 +14,22 @@ NAME = "hermes-mobile-app-connector"
 REPO = "https://github.com/NousResearch/hermes-official-plugins"
 
 
-def read_mapping(path, *, required=False, is_json=False):
+def regular_file_present(path):
     try:
-        content = path.read_text(encoding="utf-8-sig")
+        info = path.lstat()
     except FileNotFoundError:
+        return False
+    if not stat.S_ISREG(info.st_mode):
+        raise ValueError("Expected a regular connector file")
+    return True
+
+
+def read_mapping(path, *, required=False, is_json=False):
+    if not regular_file_present(path):
         if required:
-            raise
+            raise ValueError("Missing connector file")
         return {}
+    content = path.read_text(encoding="utf-8-sig")
     document = json.loads(content) if is_json else YAML(typ="safe").load(content)
     if document is None and not is_json:
         return {}
@@ -33,7 +43,7 @@ def connector_state(home, revision, version):
     target = plugins / NAME
     metadata = plugins / ".install-metadata.json"
     config_path = home / "config.yaml"
-    if any(path.is_symlink() for path in (home, plugins, target, metadata, config_path)):
+    if any(path.is_symlink() for path in (home, plugins, target)):
         raise ValueError("Unexpected symlink in the connector install path")
 
     config = read_mapping(config_path).get("plugins") or {}
@@ -45,8 +55,12 @@ def connector_state(home, revision, version):
     if not target.exists() and NAME not in records:
         return "install"
 
-    record = records[NAME]
+    record = records.get(NAME)
+    if not isinstance(record, dict) or not isinstance(record.get("catalog"), dict):
+        raise ValueError("Missing or malformed connector installation record")
     catalog = record["catalog"]
+    # Hermes records the installed commit in sha. The separate catalog pin
+    # may be empty if --ref selects a previously reviewed release.
     expected_catalog = {"name": NAME, "repo": REPO, "sha": revision, "tier": "official"}
     if (record.get("revision") != revision or record.get("pinned") is not True
             or record.get("source") != f"{REPO}#{NAME}" or record.get("allow_removed")
@@ -66,12 +80,16 @@ def connector_state(home, revision, version):
 
 
 def converge(home, launcher, revision, version, mode):
+    pending = home.parent / "mobile-restart-pending"
+    restart_pending = regular_file_present(pending)
     state = connector_state(home, revision, version)
     if mode == "preview":
         return state
     if mode == "verify":
         if state != "ready":
             raise ValueError("The pinned connector is not installed and enabled")
+        if restart_pending:
+            raise ValueError("The connector is awaiting a gateway restart")
         return state
     if mode != "apply":
         raise ValueError("Unknown connector operation")
@@ -80,10 +98,8 @@ def converge(home, launcher, revision, version, mode):
     if state != "ready":
         # Keep the restart pending if the play stops between the CLI command
         # and the existing systemd reconciliation task.
-        pending = home.parent / "mobile-restart-pending"
-        if pending.is_symlink():
-            raise ValueError("Unexpected symlink at the pending gateway restart marker")
-        pending.touch(mode=0o600, exist_ok=True)
+        if not restart_pending:
+            pending.touch(mode=0o600, exist_ok=False)
     if state == "install":
         run_hermes(home, argv, ["install", NAME, "--ref", revision, "--enable"])
     if state != "ready" and connector_state(home, revision, version) == "enable":

@@ -43,5 +43,6 @@
       ansible.builtin.fail:
         msg: >-
           The pinned Hermes Mobile connector could not be reconciled or verified.
+          Reapply the agent configuration to finish a pending gateway restart.
           Check the local plugin installation and outbound access to the official catalog.
           Resolve any conflicting install or existing capability grant before retrying.

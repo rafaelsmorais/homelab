@@ -75,17 +75,24 @@ and GitHub. Installation or activation restarts the role-owned gateway once.
 An existing connector with a different provenance or revision requires
 operator review before the role can continue.
 
+If activation stops before the gateway restarts, `make verify` reports a
+pending activation as a failure. Let active work finish and rerun
+`make preview-agents`, `make agents` and `make verify` on the controller.
+The role clears `mobile-restart-pending` after the service starts.
+
 Pair the iPhone and send a test notification from the app using the
 [private access guide](hermes-access.md). Device permissions are controlled
 in the app. The role verifies the installed pin and enabled configuration
 without reading pairing data.
 
 To stop managing the connector, set `hermes_mobile_connector: false` and
-reapply. To also stop the connector, disable it separately as the guest SSH
-account. Its installed files and pairing data remain available.
+reapply. To also stop the connector, wait for the gateway to become idle.
+As the guest SSH account, disable the plugin and restart the managed gateway.
+Its installed files and pairing data remain available.
 
 ```sh
 "$HOME/.local/bin/hermes" --profile default plugins disable hermes-mobile-app-connector
+systemctl --user restart hermes-webapp.service
 ```
 
 ### Transfer a prebuilt Webapp bundle

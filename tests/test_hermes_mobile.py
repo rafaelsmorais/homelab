@@ -99,3 +99,79 @@ class MobileConnector(unittest.TestCase):
                 self.converge("apply")
         cli.assert_not_called()
         self.assertFalse(self.pending.exists())
+
+    def test_verification_requires_completed_activation(self):
+        with patch.object(connector, "run_hermes") as cli:
+            with self.assertRaises(ValueError):
+                self.converge("verify")
+            self.write_install(enabled=False)
+            with self.assertRaises(ValueError):
+                self.converge("verify")
+            self.write_install()
+            self.pending.touch()
+            with self.assertRaisesRegex(ValueError, "restart"):
+                self.converge("verify")
+            self.assertEqual(self.converge("apply"), "ready")
+            self.assertTrue(self.pending.exists())
+            self.pending.unlink()
+            self.assertEqual(self.converge("verify"), "ready")
+        cli.assert_not_called()
+
+    def test_manifest_and_restart_marker_cannot_be_redirected(self):
+        self.write_install()
+        manifest = self.plugin / "plugin.yaml"
+        original = self.root / "original.yaml"
+        manifest.replace(original)
+        manifest.symlink_to(original)
+        with self.assertRaises(ValueError):
+            self.converge("verify")
+        manifest.unlink()
+        original.replace(manifest)
+        for target in (manifest, self.root / "missing"):
+            self.pending.symlink_to(target)
+            for mode in ("preview", "verify", "apply"):
+                with self.subTest(mode=mode, target=target), self.assertRaises(ValueError):
+                    self.converge(mode)
+            self.pending.unlink()
+        self.pending.mkdir()
+        with self.assertRaises(ValueError):
+            self.converge("apply")
+        self.assertTrue(self.pending.is_dir())
+
+    def test_malformed_or_missing_catalog_records_do_not_trigger_reinstall(self):
+        self.write_install()
+        metadata = self.plugin.parent / ".install-metadata.json"
+        with patch.object(connector, "run_hermes") as cli:
+            for records in ({}, {NAME: None}, {NAME: []}, {NAME: {"catalog": "invalid"}}):
+                metadata.write_text(json.dumps(records))
+                with self.subTest(records=records), self.assertRaises(ValueError):
+                    self.converge("apply")
+            self.assertFalse(self.pending.exists())
+        cli.assert_not_called()
+
+    def test_preserves_existing_grants_and_rejects_mismatched_version(self):
+        self.write_install()
+        config = self.home / "config.yaml"
+        for field, value in (("allow_tool_override", True), ("granted_capabilities", ["fixture"])):
+            config.write_text(yaml.safe_dump({"plugins": {"entries": {NAME: {field: value}}}}))
+            before = config.read_bytes()
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                self.converge("apply")
+            self.assertEqual(config.read_bytes(), before)
+        self.write_install()
+        (self.plugin / "plugin.yaml").write_text(f"name: {NAME}\nversion: 9.9.9\n")
+        with self.assertRaises(ValueError):
+            self.converge("apply")
+        self.assertFalse(self.pending.exists())
+
+    def test_catalog_pin_can_advance_independently_of_the_installed_revision(self):
+        self.write_install()
+        metadata = self.plugin.parent / ".install-metadata.json"
+        records = json.loads(metadata.read_text())
+        records[NAME]["catalog"]["pin"] = ""
+        metadata.write_text(json.dumps(records))
+        self.assertEqual(self.converge("verify"), "ready")
+        records[NAME]["catalog"]["sha"] = "b" * 40
+        metadata.write_text(json.dumps(records))
+        with self.assertRaises(ValueError):
+            self.converge("verify")

@@ -97,7 +97,8 @@ access to their issuers.
    and disable the user service before excluding the VM. Verify that
    `systemctl --user is-active hermes-webapp.service` reports no active service.
    Account for the role's `hermes-webapp.service`, `webapp-policy/`,
-   `webapp-applied` and any leftover `webapp-*.tar.gz` transfers.
+   `webapp-applied`, any `mobile-restart-pending` marker from an interrupted
+   activation and any leftover `webapp-*.tar.gz` transfers.
    The ingress units, relay key and tailnet registration have a separate
    lifecycle on the ingress host.
    Confirm that no installer or Hermes process is running. Identify each

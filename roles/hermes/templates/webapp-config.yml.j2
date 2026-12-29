@@ -1,0 +1,9 @@
+# Managed by the homelab Hermes role.
+webapp:
+  enabled: true
+  host: 127.0.0.1
+  port: 9120
+  public_url: {{ hermes_webapp_public_url | to_json }}
+{% if hermes_chromium %}
+{{ _hermes_browser_config | trim }}
+{% endif %}

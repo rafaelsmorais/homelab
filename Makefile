@@ -19,7 +19,7 @@ help:
 	  'make test                Run local unit and integration tests' \
 	  'make syntax              Check playbook syntax with the example inventory' \
 	  'make lint                Check roles and playbooks with ansible-lint' \
-	  'make audit               Scan the Git index and history with Gitleaks' \
+	  'make audit               Check private paths and scan the Git index and history with Gitleaks' \
 	  'make validate            Validate the local inventory and RAM budget' \
 	  'make plan                Query Proxmox to preview provisioning for the agents group' \
 	  'make provision           Provision agent VMs and leave new clones powered off' \
@@ -56,8 +56,13 @@ lint:
 	ANSIBLE_INVENTORY=$(EXAMPLE) ANSIBLE_LIBRARY="$(CURDIR)/roles/proxmox_vm/library" "$(VENV)/bin/ansible-lint" --offline
 
 audit:
-	gitleaks git --no-banner --redact=100 --pre-commit --staged .
-	gitleaks git --no-banner --redact=100 --log-opts="--all --reflog --full-history" .
+	@set -eu; ignored=$$(git ls-files --cached --ignored --exclude-per-directory=.gitignore); \
+	  history=$$(git rev-list -1 --all --reflog --full-history -- local/ inventory/ ':!inventory/example.yml'); \
+	  if test -n "$$ignored$$history"; then \
+	    echo 'Check tracked ignored files and private operator paths in Git history.' >&2; exit 1; \
+	  fi
+	gitleaks git --config .gitleaks.toml --no-banner --redact=100 --pre-commit --staged .
+	gitleaks git --config .gitleaks.toml --no-banner --redact=100 --log-opts="--all --reflog --full-history" .
 
 validate:
 	$(RUN) playbooks/validate.yml

@@ -85,6 +85,33 @@
         pve_port: "{{ vm.pve_url | ansible.builtin.urlsplit('port') }}"
       loop: "{{ lab_guests }}"
 
+    - name: Validate the optional Hermes Webapp and Mobile connector inputs
+      ansible.builtin.assert:
+        that:
+          - webapp is boolean
+          - not webapp or (item in lab_agents and vm.hermes_enabled | default(false))
+          - origin is string
+          - origin == '' or (webapp and origin is match(https_dns_origin) and 1 <= https_port | int <= 65535)
+          - mobile is boolean
+          - not mobile or (webapp and origin != '')
+          - archive is string and digest is string
+          - (archive == '' and digest == '') or (webapp and archive is match(absolute_file) and digest is match(sha256))
+        fail_msg: "Check the Hermes Webapp settings for the selected agent in inventory/example.yml."
+        quiet: true
+      vars:
+        vm: "{{ hostvars[item] }}"
+        webapp: "{{ vm.hermes_webapp | default(false) }}"
+        origin: "{{ vm.hermes_webapp_public_url | default('') }}"
+        mobile: "{{ vm.hermes_mobile_connector | default(false) }}"
+        archive: "{{ vm.hermes_webapp_bundle_file | default('') }}"
+        digest: "{{ vm.hermes_webapp_bundle_sha256 | default('') }}"
+        dns_label: '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+        https_dns_origin: '^https://(?!(?:{{ dns_label }}\.)*localhost(?::|\Z))(?:{{ dns_label }}\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?(?::[1-9][0-9]{0,4})?\Z'
+        https_port: "{{ origin | string | regex_search(':[0-9]+\\Z') | default(':443', true) | replace(':', '') }}"
+        absolute_file: '^/[^\r\n\x00]+\Z'
+        sha256: '^[a-f0-9]{64}\Z'
+      loop: "{{ lab_guests }}"
+
     - name: Conferir o formato da rede Cloud-Init
       ansible.builtin.assert:
         that:

@@ -30,3 +30,20 @@
         not _hermes_link.stat.exists or
         (_hermes_link.stat.islnk and _hermes_link.stat.lnk_target == _hermes_root ~ '/hermes')
     fail_msg: "Já existe um comando independente em {{ _hermes_bin }}/hermes."
+
+- name: Inspect machine-managed Hermes policy
+  ansible.builtin.stat:
+    path: /etc/hermes
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: _hermes_machine_policy
+  when: hermes_webapp
+
+- name: Preserve existing Hermes administrative policy
+  ansible.builtin.assert:
+    that:
+      - not _hermes_machine_policy.stat.exists
+    fail_msg: "The Webapp role requires /etc/hermes to be absent so existing machine policies retain precedence."
+  when: hermes_webapp

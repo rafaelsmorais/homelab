@@ -1,4 +1,30 @@
 ---
+- name: Inspect the optional Hermes Webapp user unit
+  ansible.builtin.stat:
+    path: "{{ _hermes_webapp_unit_dir }}/{{ _hermes_webapp_unit }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: _hermes_webapp_unit_link
+
+- name: Preserve any independent unit with the Webapp service name
+  ansible.builtin.assert:
+    that:
+      - >-
+        not _hermes_webapp_unit_link.stat.exists or
+        (_hermes_webapp_unit_link.stat.islnk and
+         _hermes_webapp_unit_link.stat.lnk_target == _hermes_root ~ '/' ~ _hermes_webapp_unit)
+    fail_msg: "The Hermes Webapp service has an independent unit with the same name."
+  when: hermes_webapp
+
+- name: Stop and disable the role-owned Webapp when deselected
+  ansible.builtin.include_tasks: disable-webapp.yml
+  when:
+    - not hermes_webapp
+    - _hermes_webapp_unit_link.stat.islnk | default(false)
+    - _hermes_webapp_unit_link.stat.lnk_target == _hermes_root ~ '/' ~ _hermes_webapp_unit
+
 - name: Preparar Hermes para o usuário SSH
   ansible.builtin.include_tasks: install.yml
   when: hermes_enabled | bool

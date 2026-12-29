@@ -1,0 +1,21 @@
+[Unit]
+Description=Hermes Webapp gateway (homelab)
+ConditionPathExists=!/etc/hermes
+
+[Service]
+Type=simple
+Environment="HERMES_HOME=%h/.local/share/hermes-ansible/profile"
+Environment="HERMES_MANAGED_DIR=%h/.local/share/hermes-ansible/webapp-policy"
+Environment="PATH=/usr/local/bin:/usr/bin:/bin"
+Environment="HERMES_SUPERVISED_CHILD=1"
+ExecStart="%h/.local/share/hermes-ansible/hermes" gateway run --external-supervisor
+Restart=always
+RestartSec=5
+SuccessExitStatus=75
+RestartPreventExitStatus=78
+KillMode=mixed
+TimeoutStopSec=120
+UMask=0077
+
+[Install]
+WantedBy=default.target

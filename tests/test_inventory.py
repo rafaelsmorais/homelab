@@ -163,6 +163,46 @@ class Inventario(unittest.TestCase):
         self.target["pve_isolation_confirmed"] = "false"
         self.assertIn("identidade e os recursos", self.execute(ok=False))
 
+    def test_webapp_accepts_private_https_origin_and_pinned_controller_archive(self):
+        self.target.update(
+            hermes_enabled=True, hermes_webapp=True,
+            hermes_mobile_connector=True,
+            hermes_webapp_public_url="https://agent.example.invalid:8443",
+            hermes_webapp_bundle_file="/tmp/fixture webapp.tar.gz",
+            hermes_webapp_bundle_sha256="a" * 64,
+        )
+        self.execute()
+
+    def test_webapp_rejects_unsafe_configuration(self):
+        self.target.update(hermes_enabled=True, hermes_webapp=True)
+        invalid_options = (
+            {"hermes_enabled": False},
+            {"hermes_webapp": "true"},
+            {"hermes_mobile_connector": "true"},
+            {"hermes_mobile_connector": True},
+            {"hermes_webapp_public_url": "http://agent.example.invalid"},
+            {"hermes_webapp_public_url": "HTTPS://Agent.example.invalid"},
+            {"hermes_webapp_public_url": "https://192.0.2.1"},
+            {"hermes_webapp_public_url": "https://[::1]"},
+            {"hermes_webapp": False, "hermes_webapp_public_url": "https://agent.example.invalid"},
+            {"hermes_webapp": False, "hermes_webapp_bundle_file": "/tmp/cache", "hermes_webapp_bundle_sha256": "f" * 64},
+            {"hermes_webapp_bundle_sha256": "a" * 64},
+            {"hermes_webapp_public_url": "https://test-secret@agent.example.invalid"},
+            {"hermes_webapp_public_url": "https://agent.example.invalid/path"},
+            {"hermes_webapp_public_url": "https://agent.example.invalid?secret=test-secret"},
+            {"hermes_webapp_public_url": "https://agent.example.invalid#test-secret"},
+            {"hermes_webapp_public_url": "https://agent.example.invalid:65536"},
+            {"hermes_webapp_public_url": "https://agent.localhost"},
+            {"hermes_webapp_bundle_file": "/tmp/without-digest.tar.gz"},
+        )
+        for options in invalid_options:
+            with self.subTest(options=options), patch.dict(self.target, options):
+                output = self.execute(ok=False)
+                self.assertIn("Hermes Webapp settings", output)
+                self.assertNotIn("test-secret", output)
+        self.other.update(hermes_enabled=True, hermes_webapp=True)
+        self.assertIn("Hermes Webapp settings", self.execute(ok=False))
+
     def test_exemplo_nunca_contata_api(self):
         result = self.execute("--check", play="provision", ok=False)
         self.assertIn("Exigir um destino explícito", result)
@@ -205,6 +245,18 @@ class Inventario(unittest.TestCase):
         result = self.execute("--check", play="agents", ok=False)
         self.assertIn("Confirmar o alvo", result)
         self.assertNotIn("Obter os fatos", result)
+
+    def test_webapp_example_origin_is_not_a_deployment_target(self):
+        self.target.update(
+            ansible_host="192.0.2.12", pve_isolation_confirmed=True,
+            hermes_enabled=True, hermes_webapp=True,
+            hermes_webapp_public_url="https://agent.example.invalid:8443",
+        )
+        for play in ("agents", "verify"):
+            with self.subTest(play=play):
+                result = self.execute("--check", play=play, ok=False)
+                self.assertIn("Confirmar o alvo", result)
+                self.assertNotIn("Obter os fatos", result)
 
 
 if __name__ == "__main__":

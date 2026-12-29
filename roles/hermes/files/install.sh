@@ -6,7 +6,12 @@ release=$1
 version=$2
 commit=$3
 python_version=$4
-shift 4
+edition=$5
+shift 5
+extras=()
+if [[ $edition == webapp ]]; then
+    extras=(--extra web)
+fi
 
 root=${release%/*}
 # Isolate the installer from the user's curl, uv, and Python settings.
@@ -46,6 +51,13 @@ for component in source python uv; do
         --strip-components=1 --no-same-owner
     rm -- "$archive"
 done
+bundle=$1
+bundle_digest=$2
+bundle_source_hash=$3
+if [[ -n $bundle ]]; then
+    cp -- "$bundle" "$scratch/webapp.tar.gz"
+    printf '%s  %s\n' "$bundle_digest" "$scratch/webapp.tar.gz" | sha256sum --check --quiet
+fi
 
 mkdir "$scratch/home"
 source="$generation/source"
@@ -59,7 +71,7 @@ env -i HOME="$scratch/home" PATH=/usr/bin:/bin "${proxy_env[@]}" \
     UV_CACHE_DIR="$scratch/cache" UV_PROJECT_ENVIRONMENT="$venv" \
     "$generation/uv/uv" --no-config sync --directory "$source" \
     --python "$generation/python/bin/python${python_version%.*}" --no-python-downloads \
-    --frozen --no-default-groups --no-install-project --no-build
+    --frozen --no-default-groups --no-install-project --no-build "${extras[@]}"
 
 env -i HOME="$scratch/home" PATH=/usr/bin:/bin "$venv/bin/python" -IB - "$source" <<'PYTHON'
 from pathlib import Path
@@ -73,6 +85,43 @@ from ruamel.yaml import YAML
 site_packages = Path(sysconfig.get_path("purelib"))
 (site_packages / "hermes-source.pth").write_text(sys.argv[1] + "\n", encoding="utf-8")
 PYTHON
+
+if [[ $edition == webapp ]]; then
+    # The pinned source includes the browser build, its lockfile and the
+    # checksum-pinned Node/pnpm recipes. Keep the build away from the live profile.
+    env -i HOME="$scratch/home" HERMES_HOME="$scratch/home/profile" PATH=/usr/bin:/bin \
+        "${proxy_env[@]}" "$venv/bin/python" -IB - "$source" "$scratch" "$bundle_source_hash" <<'PYTHON'
+import json
+from pathlib import Path, PurePosixPath
+import sys
+import tarfile
+
+import fastapi, python_multipart, starlette, uvicorn
+from hermes_cli.webapp import prepare_webapp_renderer, webapp_dist_dir
+
+source, scratch = map(Path, sys.argv[1:3])
+bundle = scratch / "webapp.tar.gz"
+if bundle.is_file():
+    dist = webapp_dist_dir(source)
+    dist.mkdir()
+    with tarfile.open(bundle, mode="r:gz") as archive:
+        members = archive.getmembers()
+        for member in members:
+            path = PurePosixPath(member.name)
+            if path.is_absolute() or ".." in path.parts or not (member.isdir() or member.isfile()):
+                raise SystemExit("Unexpected entry in the Hermes Webapp archive")
+        archive.extractall(dist, members=members, filter="data")
+else:
+    dist = prepare_webapp_renderer(source, explicit=True)
+receipt = json.loads((dist / "hermes-build.json").read_text(encoding="utf-8"))
+if (receipt.get("product") != "webapp" or receipt.get("inputs", {}).get("sourceHash") != sys.argv[3]
+        or not (dist / "index.html").is_file() or not any(dist.glob("assets/*.js"))
+        or (dist / ".hermes-stale").exists()):
+    raise SystemExit("Hermes Webapp build did not produce the expected renderer")
+PYTHON
+    # Only the built static renderer is required on the running gateway.
+    rm -rf -- "$source/.build"
+fi
 
 # The upstream launcher reads the release identity from this file when .git is absent.
 cat >"$source/install-stamp.json" <<EOF

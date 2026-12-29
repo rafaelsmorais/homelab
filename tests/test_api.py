@@ -133,6 +133,8 @@ class IntegracaoAPI(unittest.TestCase):
         self.assertEqual([row[1] for row in api.escritas], [f"{VM}/status/start"])
 
     def test_servicos_sem_ssh_na_vm_ou_acesso_aos_agentes(self):
+        # Debian ships an operator group. Cloud-Init cannot create that user's private group.
+        self.assertNotEqual(self.services["ansible_user"], "operator")
         self.agents["vm_id"] = 211
         self.services["vm_id"] = 210
         self.services["pve_isolation_confirmed"] = True
@@ -140,7 +142,7 @@ class IntegracaoAPI(unittest.TestCase):
         self.assertFalse(self.server.api.escritas)
         self.run_make("provision-services")
         vm = self.server.api.configs[VM]
-        self.assertEqual((vm["name"], vm["ciuser"]), ("lab-services", "operator"))
+        self.assertEqual((vm["name"], vm["ciuser"]), ("lab-services", self.services["ansible_user"]))
         self.assertEqual(self.server.api.status[VM], "stopped")
         self.run_make("start-services")
         self.assertEqual(self.server.api.status[VM], "running")

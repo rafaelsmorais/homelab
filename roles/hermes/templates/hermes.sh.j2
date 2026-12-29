@@ -4,6 +4,15 @@ release={{ _hermes_release | quote }}
 export HERMES_HOME="${HERMES_HOME:-$root/profile}"
 export HERMES_DISABLE_LAZY_INSTALLS=1
 export PATH={{ _hermes_bin | quote }}:"$PATH"
+{% if hermes_webapp | default(false) %}
+if [ "$HERMES_HOME" = "$root/profile" ]; then
+    export HERMES_WEBAPP_DIST={{ _hermes_webapp_dist | quote }}
+    if [ -z "${HERMES_MANAGED_DIR:-}" ] && [ ! -e /etc/hermes ] &&
+        [ -L {{ (_hermes_webapp_unit_dir ~ '/' ~ _hermes_webapp_unit) | quote }} ]; then
+        export HERMES_MANAGED_DIR={{ _hermes_webapp_policy_dir | quote }}
+    fi
+fi
+{% endif %}
 {% if hermes_chromium | bool %}
 if [ -z "${HERMES_MANAGED_DIR:-}" ] && [ ! -d /etc/hermes ]; then
     export HERMES_MANAGED_DIR="$root/browser"

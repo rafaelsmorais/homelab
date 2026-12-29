@@ -1,0 +1,89 @@
+---
+- name: Inspect installed Webapp policy and user unit
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+    checksum_algorithm: sha256
+    get_mime: false
+    get_attributes: false
+  loop:
+    - "{{ _hermes_webapp_policy_dir }}/config.yaml"
+    - "{{ _hermes_root }}/{{ _hermes_webapp_unit }}"
+    - "{{ _hermes_webapp_unit_dir }}/{{ _hermes_webapp_unit }}"
+    - "{{ _hermes_root }}/webapp-applied"
+  register: _hermes_webapp_files
+
+- name: Verify the Webapp policy and service match the inventory
+  ansible.builtin.assert:
+    that:
+      - _hermes_webapp_files.results[0].stat.checksum | default('') == (lookup('ansible.builtin.template', 'webapp-config.yml.j2') | hash('sha256'))
+      - _hermes_webapp_files.results[1].stat.checksum | default('') == (lookup('ansible.builtin.template', 'hermes-webapp.service.j2') | hash('sha256'))
+      - _hermes_webapp_files.results[2].stat.islnk | default(false)
+      - _hermes_webapp_files.results[2].stat.lnk_target == _hermes_root ~ '/' ~ _hermes_webapp_unit
+      - _hermes_webapp_files.results[3].stat.checksum | default('') == (_hermes_webapp_record | hash('sha256'))
+    fail_msg: "The role-owned Hermes Webapp policy or systemd unit differs from the inventory."
+
+- name: Wait for the enabled user service to own the sole loopback Webapp listener
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/webapp_runtime.py') }}"
+      - "{{ _hermes_root }}/{{ _hermes_webapp_unit }}"
+      - verify
+    expand_argument_vars: false
+  environment: "{{ _hermes_systemd_env }}"
+  check_mode: false
+  changed_when: false
+  register: _hermes_webapp_runtime
+  until: _hermes_webapp_runtime.rc == 0
+  retries: 15
+  delay: 2
+
+- name: Check renderer artifacts, Python dependencies and live loopback listener
+  block:
+    - name: Inspect the renderer and authenticated control socket without requesting a launch link
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/env
+          - -i
+          - "HOME={{ ansible_facts.user_dir }}"
+          - "HERMES_HOME={{ _hermes_root }}/profile"
+          - "HERMES_MANAGED_DIR={{ _hermes_webapp_policy_dir }}"
+          - "{{ _hermes_release }}/source/.venv/bin/python"
+          - -IB
+          - -c
+          - |
+            import json
+            from pathlib import Path
+            import sys
+
+            import fastapi, python_multipart, starlette, uvicorn
+            from hermes_cli.webapp_launcher import _control
+            from hermes_constants import get_hermes_home
+
+            dist = Path(sys.argv[1])
+            receipt = json.loads((dist / "hermes-build.json").read_text(encoding="utf-8"))
+            assert receipt["product"] == "webapp" and receipt["inputs"]["sourceHash"] == sys.argv[2]
+            assert (dist / "index.html").is_file() and any(dist.glob("assets/*.js"))
+            assert not (dist / ".hermes-stale").exists()
+            status = _control(get_hermes_home(), "webapp-status")["result"]
+            assert status["state"] == "serving" and status["bind_host"] == "127.0.0.1"
+            assert status["url"] == "http://127.0.0.1:9120"
+          - "{{ _hermes_webapp_dist }}"
+          - "{{ _hermes_webapp_source_hash }}"
+        expand_argument_vars: false
+      check_mode: false
+      changed_when: false
+      no_log: true
+      register: _hermes_webapp_ready
+      until: _hermes_webapp_ready.rc == 0
+      retries: 5
+      delay: 2
+  rescue:
+    - name: Report unavailable Webapp without returning runtime data
+      ansible.builtin.fail:
+        msg: >-
+          Hermes Webapp verification failed. Check the installed renderer and the gateway's Webapp status
+          locally. A configured HTTPS origin requires a working sign-in provider before the listener serves.

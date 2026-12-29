@@ -1,0 +1,32 @@
+[Unit]
+Description=Forward the private Hermes Webapp over pinned SSH
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=hermes-relay
+Group=hermes-relay
+UMask=0077
+ExecStart=/usr/bin/ssh -F /etc/hermes-access/ssh_config -NT hermes-inlet
+Restart=always
+RestartSec=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/etc/pve -/var/lib/hermes-edge
+ProtectControlGroups=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

@@ -8,7 +8,8 @@
       - pve_isolation_confirmed | default(false) is sameas true
       - ansible_host is defined and ansible_host is string and ansible_host is match('^\S+\Z')
       - ansible_host is not search('(?:^|[.])invalid[.]?\Z', ignorecase=true)
-    fail_msg: Revise o endereço SSH e o isolamento externo da VM de agentes.
+      - hermes_webapp_public_url | default('') is not search('[.]invalid(?::[0-9]+)?\Z', ignorecase=true)
+    fail_msg: Revise o endereço SSH, a origem HTTPS do Hermes e o isolamento externo da VM de agentes.
 
 - name: Obter os fatos necessários do convidado
   ansible.builtin.setup:

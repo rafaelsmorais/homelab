@@ -695,14 +695,18 @@ class AgentToolsPlaybookTests(unittest.TestCase):
         self.assertIn("hostname ssh.github.com", github)
         self.assertIn("port 443", github)
         self.assertIn("hostkeyalgorithms ssh-ed25519", github)
+        self.assertIn("fingerprinthash SHA256", github)
         for target in (("other", "github.com"), ("git", "other.example.invalid")):
             settings = effective(*target)
             self.assertIn("port 22", settings)
             self.assertFalse(any(line.startswith("knownhostscommand ") for line in settings))
 
-        config.write_text("Host github.com\n  Port 22\nHost *\n" + config.read_text())
-        self.run_role("github_ssh", extra_vars=verify, ok=False)
-        config.write_text(f"Include {drop_ins}/*.conf\n")
+        original = config.read_text()
+        for setting in ("Port 22", "FingerprintHash md5", "HostKeyAlias alternate"):
+            with self.subTest(setting=setting):
+                config.write_text(f"Host github.com\n  {setting}\nHost *\n" + original)
+                self.run_role("github_ssh", extra_vars=verify, ok=False)
+        config.write_text(original)
         helper = ssh_dir / "homelab-github-host-key"
         helper.write_text("exit 0\n")
         self.run_role("github_ssh", extra_vars=verify, ok=False)

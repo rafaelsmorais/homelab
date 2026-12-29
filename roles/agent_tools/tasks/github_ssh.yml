@@ -34,5 +34,8 @@
     'hostname ssh.github.com' not in agent_tools_ssh_config.stdout_lines or
     'port 443' not in agent_tools_ssh_config.stdout_lines or
     'stricthostkeychecking true' not in agent_tools_ssh_config.stdout_lines or
+    'fingerprinthash SHA256' not in agent_tools_ssh_config.stdout_lines or
+    (agent_tools_ssh_config.stdout_lines | select('match', '^hostkeyalias ')
+     | reject('equalto', 'hostkeyalias [ssh.github.com]:443') | list | length) > 0 or
     'hostkeyalgorithms ssh-ed25519' not in agent_tools_ssh_config.stdout_lines or
     ('knownhostscommand ' ~ agent_tools_ssh_host_command) not in agent_tools_ssh_config.stdout_lines

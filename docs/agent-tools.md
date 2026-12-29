@@ -78,7 +78,9 @@ the helper and its test before reapplying. Keep strict host checking enabled.
 `make verify` checks both files and the effective SSH settings offline.
 Earlier settings in the account's `~/.ssh/config` take precedence. If verification
 fails, inspect the effective route on the VM as the managed user with
-`ssh -G -l git github.com`. Expect `hostname ssh.github.com` and `port 443`.
+`ssh -G -l git github.com`. Expect `hostname ssh.github.com`, `port 443`
+and `fingerprinthash SHA256`. Check for a conflicting `HostKeyAlias` that changes
+the host key lookup from `[ssh.github.com]:443`.
 The role leaves personal SSH files alone. After a rebuild, authorize a dedicated
 client key for the new VM separately and test access to the intended repository.
 Keep private keys out of the inventory and leave agent forwarding disabled.

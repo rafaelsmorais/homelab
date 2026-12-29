@@ -39,8 +39,11 @@ Prepare the bridge, VLAN, DHCP or static addressing, DNS, and firewall rules bef
 provisioning. The role configures `net0`, preserves its model and MAC, and sets
 `firewall=1`. The NIC flag is one prerequisite for enforcement. Enable and verify the
 effective policies at the applicable levels outside the guest, including IPv6 if
-enabled. Record the operator's review with `pve_isolation_confirmed`. See
-[isolation checks](operations.md#isolation) and the
+enabled. When `agent_tools_t3_connect` is `true` (the default), allow outbound TCP and
+UDP port `7844` to the public internet from the agent VM so the T3 Connect relay client
+can establish its tunnel without opening any inbound ports; keep internal, hypervisor,
+and peer-guest destinations blocked. Record the operator's review with
+`pve_isolation_confirmed`. See [isolation checks](operations.md#isolation) and the
 [Proxmox firewall documentation][proxmox-firewall-documentation].
 
 ### Clone identity

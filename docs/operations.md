@@ -95,11 +95,13 @@ against the inventory. Confirm Python 3 is present and `sudo -kn id -u` returns 
 ### Reach T3 over T3 Connect or SSH
 
 After [installing T3](agent-tools.md), T3 Connect is allowed by default
-(`agent_tools_t3_connect: true`). On the agent VM as the managed SSH user, link the
-environment with `t3 connect link` and run `systemctl --user restart t3code.service`,
-or run `t3 connect --for user@example.invalid` on the guest to request enrollment,
-approve the matching code on a signed-in device, and rerun `make agents` if the CLI
-rewrote `t3code.service`.
+(`agent_tools_t3_connect: true`). Ensure the external firewall allows outbound TCP and
+UDP port `7844` from the agent VM to the public internet (no inbound ports are needed).
+On the agent VM as the managed SSH user, link the environment with `t3 connect link`,
+run `systemctl --user restart t3code.service`, wait a few seconds, and check
+`t3 connect status` (or run `t3 connect --for user@example.invalid` on the guest to
+request enrollment, approve the matching code on a signed-in device, and rerun
+`make agents` if the CLI rewrote `t3code.service`).
 
 When upgrading an existing VM that previously disabled T3 Connect, applying the default
 removes the role-managed blocking policy and can reactivate a previously authorized

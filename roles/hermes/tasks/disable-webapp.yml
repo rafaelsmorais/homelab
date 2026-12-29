@@ -1,0 +1,49 @@
+---
+# systemd can still own a live gateway after the unit file disappeared.
+- name: Identify the unit loaded by the user manager
+  ansible.builtin.command:
+    argv: [systemctl, --user, show, --property=FragmentPath, --value, "{{ _hermes_webapp_unit }}"]
+  environment: "{{ _hermes_systemd_env }}"
+  check_mode: false
+  changed_when: false
+  register: _hermes_loaded_unit
+
+- name: Stop the installed Webapp gateway
+  ansible.builtin.systemd_service:
+    name: "{{ _hermes_webapp_unit }}"
+    scope: user
+    state: stopped
+  environment: "{{ _hermes_systemd_env }}"
+  when: _hermes_loaded_unit.stdout in [_hermes_root ~ '/' ~ _hermes_webapp_unit, _hermes_webapp_unit_dir ~ '/' ~ _hermes_webapp_unit]
+
+# A linked but disabled unit can survive systemctl disable. Unlink only the
+# two role-owned paths, including dangling links after a partial removal.
+- name: Inspect the Webapp boot link
+  ansible.builtin.stat:
+    path: "{{ _hermes_webapp_unit_dir }}/default.target.wants/{{ _hermes_webapp_unit }}"
+    follow: false
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: _hermes_wanted
+
+- name: Remove the role-owned Webapp boot link
+  ansible.builtin.file:
+    path: "{{ _hermes_wanted.stat.path }}"
+    state: absent
+  when:
+    - _hermes_wanted.stat.islnk | default(false)
+    - _hermes_wanted.stat.lnk_source in [_hermes_root ~ '/' ~ _hermes_webapp_unit, _hermes_webapp_unit_dir ~ '/' ~ _hermes_webapp_unit]
+
+- name: Remove the role-owned Webapp unit link
+  ansible.builtin.file:
+    path: "{{ _hermes_webapp_unit_dir }}/{{ _hermes_webapp_unit }}"
+    state: absent
+  register: _hermes_unlinked
+
+- name: Reload the user manager after retiring the links
+  ansible.builtin.systemd_service:
+    scope: user
+    daemon_reload: true
+  environment: "{{ _hermes_systemd_env }}"
+  when: _hermes_unlinked.changed and not ansible_check_mode

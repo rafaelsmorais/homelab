@@ -1,0 +1,47 @@
+---
+- name: Inspect the Hermes runtime for the Mobile connector
+  ansible.builtin.stat:
+    path: "{{ _hermes_release }}/source/install-stamp.json"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: _hermes_mobile_runtime
+
+- name: Preview Mobile connector reconciliation with a new Hermes runtime
+  ansible.builtin.debug:
+    msg: "Would reconcile the pinned Mobile connector after installing the Hermes runtime."
+  changed_when: true
+  when: _hermes_mobile_mode == 'preview' and not _hermes_mobile_runtime.stat.exists
+
+- name: Inspect or reconcile the pinned Mobile connector
+  when: _hermes_mobile_runtime.stat.exists or _hermes_mobile_mode != 'preview'
+  block:
+    - name: Run the selected Mobile connector operation without returning profile or CLI output
+      ansible.builtin.command:
+        argv:
+          - "{{ _hermes_release }}/source/.venv/bin/python"
+          - -IB
+          - -c
+          - "{{ lookup('ansible.builtin.file', role_path ~ '/files/mobile_connector.py') }}"
+          - "{{ _hermes_root }}/profile"
+          - "{{ _hermes_release }}/source/hermes"
+          - "{{ _hermes_mobile_revision }}"
+          - "{{ _hermes_mobile_version }}"
+          - "{{ _hermes_mobile_mode }}"
+        expand_argument_vars: false
+      environment:
+        HERMES_HOME: "{{ _hermes_root }}/profile"
+        HERMES_MANAGED_DIR: "{{ _hermes_webapp_policy_dir }}"
+        HERMES_DISABLE_LAZY_INSTALLS: '1'
+        GIT_TERMINAL_PROMPT: '0'
+      check_mode: false
+      register: _hermes_mobile_result
+      changed_when: _hermes_mobile_result.stdout in ['install', 'enable']
+      no_log: true
+  rescue:
+    - name: Report a Mobile connector failure without returning private state
+      ansible.builtin.fail:
+        msg: >-
+          The pinned Hermes Mobile connector could not be reconciled or verified.
+          Check the local plugin installation and outbound access to the official catalog.
+          Resolve any conflicting install or existing capability grant before retrying.

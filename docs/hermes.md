@@ -28,9 +28,106 @@ installing Hermes or Chromium. Applying installs the
 The launcher adds `~/.local/bin` to the `PATH` of its child processes so the terminal
 tool can find T3 on the same account. Set up model access before running the agent.
 
+## Enable the Hermes Webapp
+
+On the selected agent in the private inventory, opt in to the browser-hosted Hermes
+workspace and persistent gateway.
+
+```yaml
+hermes_enabled: true
+hermes_webapp: true
+```
+
+For remote browser or official iOS access, set `hermes_webapp_public_url` to the
+private HTTPS origin before applying. Use a lowercase DNS hostname and an optional port, with
+no path, credentials, query, or fragment. Leave the setting empty for loopback-only
+use. On the controller, set `inventory` to the private inventory path and
+`agent` to the selected agent's inventory name.
+
+```sh
+.venv/bin/ansible-playbook -i "$inventory" playbooks/agents.yml --limit "$agent" --check
+.venv/bin/ansible-playbook -i "$inventory" playbooks/agents.yml --limit "$agent"
+.venv/bin/ansible-playbook -i "$inventory" playbooks/verify.yml --limit "$agent"
+```
+
+The `hermes-webapp.service` user unit starts at boot through the SSH account's
+existing systemd linger. It uses the role's normal Hermes profile and serves the
+modern Webapp on `127.0.0.1:9120`. The role supplies a separate Hermes policy
+layer for the listener and optional Chromium. The profile retains its model
+settings, sessions, memory, and credentials. An existing `/etc/hermes` policy
+blocks this opt-in, and an independent running Hermes gateway must be stopped
+through its own supervisor before starting the role-owned service.
+
+See [Private Hermes Webapp and iOS access](hermes-access.md) for HTTPS ingress and
+the official app's sign-in flow. Complete that setup before verifying a remote
+installation. Use `hermes webapp --status` as the guest SSH account to inspect
+the listener without minting a launch link.
+
+### Enable the iOS notification connector
+
+On the same agent, set `hermes_mobile_connector: true` alongside
+`hermes_webapp: true` and the private HTTPS origin in
+`hermes_webapp_public_url`. Preview, apply, and verify using the same inventory.
+Hermes installs and enables the official `hermes-mobile-app-connector` 2.1.0 at
+commit `94a700a16def7531a5f92044072a291b80978129` in the gateway's default
+profile. The first activation needs outbound access to the official catalog
+and GitHub. Installation or activation restarts the role-owned gateway once.
+An existing connector with a different provenance or revision requires
+operator review before the role can continue.
+
+Pair the iPhone and send a test notification from the app using the
+[private access guide](hermes-access.md). Device permissions are controlled
+in the app. The role verifies the installed pin and enabled configuration
+without reading pairing data.
+
+To stop managing the connector, set `hermes_mobile_connector: false` and
+reapply. To also stop the connector, disable it separately as the guest SSH
+account. Its installed files and pairing data remain available.
+
+```sh
+"$HOME/.local/bin/hermes" --profile default plugins disable hermes-mobile-app-connector
+```
+
+### Transfer a prebuilt Webapp bundle
+
+By default the guest builds the renderer from the pinned commit. Hermes' builder
+uses its checksum-pinned Node and pnpm tools and a frozen workspace lockfile.
+It needs HTTPS access to the package registries and enough memory and disk space
+for the frontend build. To avoid building on a small guest, build on a Linux
+controller from the same checksum-verified Hermes source and use its
+`hermes webapp --build-only` command in an isolated build environment. The
+result is `apps/desktop/dist-webapp` within the source tree.
+
+From the controller, set `source_tree` to the verified build checkout and
+`bundle` to an absolute path outside Git. Archive the contents of the build
+directory, including its receipt and hidden files.
+
+```sh
+tar --sort=name --owner=0 --group=0 --numeric-owner --mtime='UTC 1970-01-01' \
+  -C "$source_tree/apps/desktop/dist-webapp" -cf - . | gzip -n > "$bundle"
+sha256sum "$bundle"
+```
+
+Set `hermes_webapp_bundle_file` to that controller path and
+`hermes_webapp_bundle_sha256` to the reported SHA-256 in the same agent's
+private inventory. The role checks the archive digest and source receipt before
+publishing the runtime. The guest still installs the locked Python wheels
+including the upstream `web` extra. Keep the bundle and inventory outside Git.
+
+### Disable the Webapp
+
+[Pause the private ingress](hermes-access.md#operate-or-pause-access) first.
+Set `hermes_webapp: false` and `hermes_mobile_connector: false`, clear the three
+Webapp URL and bundle settings, and reapply. The role stops its gateway and
+removes the user service links.
+Keeping `hermes_enabled: true` switches the launcher to the CLI-only release.
+This can require a download if that release is absent. Profiles and installed
+release generations remain available for re-enabling the feature.
+
 ## Disable Hermes or Chromium
 
-To disable Hermes, set both options to `false` and reapply. The playbooks skip Hermes
+To disable Hermes, disable the Webapp first if it was enabled. Set `hermes_enabled`
+and `hermes_chromium` to `false` and reapply. The playbooks skip Hermes
 installation and verification. The existing launcher, runtime, profile, Chromium
 packages, and browser configuration remain on disk. An existing launcher still works
 with the settings from its last application.
@@ -97,8 +194,11 @@ virtual environment. With `hermes_chromium` enabled, it also checks that
 `/usr/bin/chromium` is executable and that the private browser configuration matches the
 role's template.
 
-These checks inspect the installation without starting the Hermes CLI or Chromium. They
-need no model credentials, profile writes, or external network requests. Testing a model
+With `hermes_webapp` enabled, verification also checks the managed policy, applied
+revision, systemd unit, renderer receipt and Python Webapp dependencies. It waits
+for the gateway to own the only listener on port 9120 at `127.0.0.1` and checks
+its status through the gateway control socket. It needs no model credentials,
+profile writes, external network requests, or browser login links. Testing a model
 query, browser launch, or `browser_exec` approval requires a separate session.
 
 Contributors can import the `hermes` role with `tasks_from: verify` and the same

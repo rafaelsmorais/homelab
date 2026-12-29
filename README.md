@@ -6,7 +6,7 @@ over SSH. Once installed, the VM runs independently of the controller.
 
 | Inventory group | What Ansible manages |
 | --- | --- |
-| `agents` | A full clone, Cloud-Init, Debian dependencies and headless T3 Code. The example adds Codex, OpenCode and Antigravity. Hermes and Chromium are optional. |
+| `agents` | A full clone, Cloud-Init, Debian dependencies and headless T3 Code. The example adds Codex, OpenCode and Antigravity. Hermes, its Webapp, and Chromium are optional. |
 | `services` | An optional full clone with CPU, memory, disk, networking and initial Cloud-Init access. No SSH play or application deployment runs here. |
 
 T3 listens on `127.0.0.1:3773` inside the agent VM. Connect over SSH. Keep an
@@ -46,7 +46,7 @@ available targets.
 | Prepare the template, storage, network and API permissions | [Proxmox prerequisites](docs/proxmox.md) |
 | Plan, provision, start and verify an environment | [Installation](docs/installation.md) |
 | Choose provider CLIs or use a local cache | [T3 and agent tools](docs/agent-tools.md) |
-| Enable Hermes or headless Chromium | [Hermes](docs/hermes.md) |
+| Enable Hermes, Webapp, or headless Chromium | [Hermes](docs/hermes.md) |
 | Check capacity, troubleshoot or rebuild a guest | [Operations](docs/operations.md) |
 | Stop tools, retire a VM or clean the workstation | [Removal](docs/removal.md) |
 | Review the tested scope and run a pilot | [Implementation plan](docs/implementation-plan.md) |

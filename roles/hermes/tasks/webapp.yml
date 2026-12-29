@@ -1,0 +1,87 @@
+---
+- name: Configure the selected Webapp
+  when: hermes_webapp
+  block:
+    - name: Prepare private policy and systemd user directories
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: '0700'
+      loop:
+        - "{{ _hermes_webapp_policy_dir }}"
+        - "{{ _hermes_webapp_unit_dir }}"
+
+    - name: Publish Webapp policy without editing the Hermes profile
+      ansible.builtin.template:
+        src: webapp-config.yml.j2
+        dest: "{{ _hermes_webapp_policy_dir }}/config.yaml"
+        mode: '0600'
+      register: _hermes_policy
+      diff: false
+
+    - name: Publish the persistent Webapp user unit
+      ansible.builtin.template:
+        src: hermes-webapp.service.j2
+        dest: "{{ _hermes_root }}/{{ _hermes_webapp_unit }}"
+        mode: '0600'
+      register: _hermes_unit
+
+    - name: Link the role-owned unit into the user manager
+      ansible.builtin.file:
+        src: "{{ _hermes_root }}/{{ _hermes_webapp_unit }}"
+        dest: "{{ _hermes_webapp_unit_dir }}/{{ _hermes_webapp_unit }}"
+        state: link
+        follow: false
+        force: "{{ ansible_check_mode }}"
+      register: _hermes_unit_link
+
+    - name: Inspect the last applied gateway configuration
+      ansible.builtin.stat:
+        path: "{{ _hermes_root }}/webapp-applied"
+        follow: false
+        checksum_algorithm: sha256
+        get_mime: false
+        get_attributes: false
+      register: _hermes_webapp_applied
+
+    - name: Inspect pending Mobile connector activation
+      ansible.builtin.stat:
+        path: "{{ _hermes_root }}/mobile-restart-pending"
+        follow: false
+        get_checksum: false
+        get_mime: false
+        get_attributes: false
+      register: _hermes_mobile_pending
+      when: hermes_mobile_connector
+
+    - name: Enable and start the Hermes Webapp gateway
+      vars:
+        _hermes_webapp_restart: >-
+          {{ _hermes_launcher_install.changed or _hermes_policy.changed or _hermes_unit.changed or
+             (hermes_mobile_connector and
+              ((_hermes_mobile_pending.stat.exists | default(false)) or (_hermes_mobile_result.changed | default(false)))) or
+             (_hermes_webapp_applied.stat.checksum | default('')) != (_hermes_webapp_record | hash('sha256')) }}
+      ansible.builtin.systemd_service:
+        name: "{{ _hermes_webapp_unit }}"
+        scope: user
+        enabled: true
+        daemon_reload: "{{ not ansible_check_mode }}"
+        state: "{{ 'restarted' if _hermes_webapp_restart else 'started' }}"
+      environment: "{{ _hermes_systemd_env }}"
+      when: not ansible_check_mode or not _hermes_unit_link.changed
+
+    - name: Clear the pending Mobile connector activation after gateway startup
+      ansible.builtin.file:
+        path: "{{ _hermes_root }}/mobile-restart-pending"
+        state: absent
+      when:
+        - hermes_mobile_connector
+        - not ansible_check_mode
+        - _hermes_mobile_pending.stat.exists
+
+    - name: Record the last applied gateway configuration
+      ansible.builtin.copy:
+        content: "{{ _hermes_webapp_record }}"
+        dest: "{{ _hermes_root }}/webapp-applied"
+        mode: '0600'
+      diff: false

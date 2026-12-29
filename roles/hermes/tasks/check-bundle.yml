@@ -1,0 +1,20 @@
+---
+- name: Inspect the local renderer archive without following symlinks
+  ansible.builtin.stat:
+    path: "{{ hermes_webapp_bundle_file }}"
+    follow: false
+    checksum_algorithm: sha256
+    get_mime: false
+    get_attributes: false
+  delegate_to: localhost
+  become: false
+  register: _hermes_controller_bundle
+  no_log: true
+
+- name: Require a regular file with the configured digest on the controller
+  ansible.builtin.assert:
+    that:
+      - _hermes_controller_bundle.stat.isreg | default(false)
+      - _hermes_controller_bundle.stat.checksum | default('') == hermes_webapp_bundle_sha256
+    quiet: true
+    fail_msg: "Check the local Webapp bundle file and its SHA-256 before installing Hermes."

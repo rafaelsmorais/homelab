@@ -81,3 +81,13 @@
           - _hermes_chromium_config.stat.exists and _hermes_chromium_config.stat.isreg
           - _hermes_chromium_config.stat.checksum == (_hermes_browser_config | hash('sha256'))
         fail_msg: "O executável Chromium ou a configuração headless da role está ausente ou divergente."
+
+- name: Verify the optional Hermes Webapp
+  ansible.builtin.import_tasks: verify-webapp.yml
+  when: hermes_webapp
+
+- name: Verify the optional Hermes Mobile connector
+  ansible.builtin.include_tasks: mobile-connector.yml
+  vars:
+    _hermes_mobile_mode: verify
+  when: hermes_mobile_connector

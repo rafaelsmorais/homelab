@@ -3,6 +3,9 @@ _hermes_version: "1.1.2"
 _hermes_commit: d8778557d325ba4ad5c7da02ec9717c7e7b72e66
 _hermes_python_version: "3.14.9"
 _hermes_uv_version: "0.13.5"
+_hermes_mobile_revision: 94a700a16def7531a5f92044072a291b80978129
+_hermes_mobile_version: "2.1.0"
+_hermes_webapp_source_hash: 5b54e45c3684d594ed88037a0e87f2aa95be1ddc44279b473b359a99d0556e03
 
 # Linux x86_64 glibc artifacts for the revision pinned in pm/lock.json.
 _hermes_artifacts:
@@ -18,8 +21,22 @@ _hermes_artifacts:
     sha256: f68d291c75783122dad58ab77def0e13f3233f358731db5d6d7e8715603b928f
 
 _hermes_root: "{{ ansible_facts.user_dir }}/.local/share/hermes-ansible"
-_hermes_release: "{{ _hermes_root }}/{{ _hermes_commit }}-py{{ _hermes_python_version }}-uv{{ _hermes_uv_version }}"
+_hermes_release: >-
+  {{ _hermes_root }}/{{ _hermes_commit }}-py{{ _hermes_python_version }}-uv{{ _hermes_uv_version }}
+  {{- '-webapp' if hermes_webapp else '' }}{{ '-' ~ hermes_webapp_bundle_sha256 if hermes_webapp_bundle_sha256 else '' }}
 _hermes_bin: "{{ ansible_facts.user_dir }}/.local/bin"
+_hermes_webapp_revision: >-
+  {{ [lookup('ansible.builtin.template', 'hermes.sh.j2'),
+      lookup('ansible.builtin.template', 'webapp-config.yml.j2'),
+      lookup('ansible.builtin.template', 'hermes-webapp.service.j2')] | join('\n') | hash('sha256') }}
+_hermes_webapp_record: "{{ _hermes_webapp_revision }}\n"
+_hermes_webapp_dist: "{{ _hermes_release }}/source/apps/desktop/dist-webapp"
+_hermes_webapp_policy_dir: "{{ _hermes_root }}/webapp-policy"
+_hermes_webapp_unit: hermes-webapp.service
+_hermes_webapp_unit_dir: "{{ ansible_facts.user_dir }}/.config/systemd/user"
+_hermes_systemd_env:
+  XDG_RUNTIME_DIR: "/run/user/{{ ansible_facts.user_uid }}"
+  DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.user_uid }}/bus"
 _hermes_chromium_packages:
   - chromium
   - chromium-sandbox

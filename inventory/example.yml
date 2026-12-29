@@ -36,6 +36,11 @@ all:
           agent_tools_providers: [codex, opencode, antigravity]
           hermes_enabled: false
           hermes_chromium: false
+          hermes_webapp: false
+          hermes_mobile_connector: false
+          hermes_webapp_public_url: ""
+          hermes_webapp_bundle_file: ""
+          hermes_webapp_bundle_sha256: ""
     # Remove this group if you only need the agent VM.
     # 'make provision' creates only agent VMs. Use 'make provision-services' for this VM.
     services:

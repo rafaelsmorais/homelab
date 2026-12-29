@@ -19,6 +19,35 @@
         (_hermes_root_stat.stat.isdir and _hermes_root_stat.stat.uid == ansible_facts.user_uid)
     fail_msg: "A pasta {{ _hermes_root }} precisa ser um diretório do usuário SSH."
 
+- name: Inspect the pinned release before copying an optional controller bundle
+  ansible.builtin.stat:
+    path: "{{ _hermes_release }}/source/install-stamp.json"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+  register: _hermes_bundle_install
+  when: hermes_webapp_bundle_file != ''
+
+- name: Check the supplied bundle on the controller before installing anything
+  ansible.builtin.include_tasks: check-bundle.yml
+  when:
+    - hermes_webapp_bundle_file != ''
+    - not _hermes_bundle_install.stat.exists
+
+- name: Check for an independent Webapp service or listener before installation
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/webapp_runtime.py') }}"
+      - "{{ _hermes_root }}/{{ _hermes_webapp_unit }}"
+      - preflight
+    expand_argument_vars: false
+  environment: "{{ _hermes_systemd_env }}"
+  changed_when: false
+  when: hermes_webapp
+
 - name: Criar a pasta privada da role
   ansible.builtin.file:
     path: "{{ _hermes_root }}"
@@ -29,23 +58,66 @@
   ansible.builtin.include_tasks: chromium.yml
   when: hermes_chromium | bool
 
-- name: Instalar a revisão fixada e verificar as dependências Python
-  ansible.builtin.script:
-    cmd: >-
-      install.sh {{ _hermes_release | quote }} {{ _hermes_version | quote }}
-      {{ _hermes_commit | quote }} {{ _hermes_python_version | quote }}
-      {{ _hermes_artifacts.source.url | quote }} {{ _hermes_artifacts.source.sha256 | quote }}
-      {{ _hermes_artifacts.python.url | quote }} {{ _hermes_artifacts.python.sha256 | quote }}
-      {{ _hermes_artifacts.uv.url | quote }} {{ _hermes_artifacts.uv.sha256 | quote }}
-    creates: "{{ _hermes_release }}/source/install-stamp.json"
-  register: _hermes_install
-  changed_when: ansible_check_mode or 'Hermes instalado.' in (_hermes_install.stdout_lines | default([]))
+- name: Prepare the selected Hermes release
+  block:
+    - name: Stage the verified controller bundle for a new installation
+      when:
+        - hermes_webapp_bundle_file != ''
+        - not _hermes_bundle_install.stat.exists
+        - not ansible_check_mode
+      block:
+        - name: Allocate a private temporary file for the renderer
+          ansible.builtin.tempfile:
+            state: file
+            path: "{{ _hermes_root }}"
+            prefix: webapp-
+            suffix: .tar.gz
+          register: _hermes_bundle_upload
+
+        - name: Transfer the pinned controller bundle
+          ansible.builtin.copy:
+            src: "{{ hermes_webapp_bundle_file }}"
+            dest: "{{ _hermes_bundle_upload.path }}"
+            mode: '0600'
+            decrypt: false
+          diff: false
+          no_log: true
+
+    - name: Install the pinned Hermes release and selected components
+      ansible.builtin.script:
+        cmd: >-
+          install.sh {{ _hermes_release | quote }} {{ _hermes_version | quote }}
+          {{ _hermes_commit | quote }} {{ _hermes_python_version | quote }}
+          {{ 'webapp' if hermes_webapp else 'cli' }}
+          {{ _hermes_artifacts.source.url | quote }} {{ _hermes_artifacts.source.sha256 | quote }}
+          {{ _hermes_artifacts.python.url | quote }} {{ _hermes_artifacts.python.sha256 | quote }}
+          {{ _hermes_artifacts.uv.url | quote }} {{ _hermes_artifacts.uv.sha256 | quote }}
+          {{ _hermes_bundle_upload.path | default('') | quote }}
+          {{ hermes_webapp_bundle_sha256 | quote }}
+          {{ _hermes_webapp_source_hash | quote }}
+        creates: "{{ _hermes_release }}/source/install-stamp.json"
+      register: _hermes_install
+      changed_when: ansible_check_mode or 'Hermes instalado.' in (_hermes_install.stdout_lines | default([]))
+      no_log: true
+  rescue:
+    - name: Report a failed pinned installation
+      ansible.builtin.fail:
+        msg: >-
+          Hermes installation failed. Check archive checksums, free space, HTTPS registry access,
+          and memory for an on-guest Webapp build. A failed generation was not published.
+  always:
+    - name: Remove the temporary renderer transfer after installation
+      ansible.builtin.file:
+        path: "{{ _hermes_bundle_upload.path }}"
+        state: absent
+      when: _hermes_bundle_upload.path is defined
 
 - name: Publicar o launcher privado
   ansible.builtin.template:
     src: hermes.sh.j2
     dest: "{{ _hermes_root }}/hermes"
     mode: '0700'
+  register: _hermes_launcher_install
 
 - name: Inspecionar a pasta de executáveis do usuário
   ansible.builtin.stat:
@@ -70,3 +142,12 @@
     follow: false
     force: "{{ ansible_check_mode }}"
   when: not _hermes_link.stat.exists
+
+- name: Reconcile the optional Hermes Mobile connector
+  ansible.builtin.include_tasks: mobile-connector.yml
+  vars:
+    _hermes_mobile_mode: "{{ 'preview' if ansible_check_mode else 'apply' }}"
+  when: hermes_mobile_connector
+
+- name: Configure the Hermes Webapp service
+  ansible.builtin.import_tasks: webapp.yml

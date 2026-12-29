@@ -7,6 +7,7 @@ running. Removing an inventory entry leaves the corresponding VM in Proxmox.
 | Goal | Procedure |
 | --- | --- |
 | Change the provider list or stop managing Hermes | [Adjust tool selection](#adjust-tool-selection) |
+| Pause browser and iOS access to Hermes | [Pause private access](hermes-access.md#operate-or-pause-access) |
 | Stop T3 and keep the VM | [Pause T3](#pause-t3) |
 | Keep Debian and uninstall the managed tools | [Remove tools in place](#remove-tools-in-place) |
 | Replace a VM while keeping a fallback | [Rebuild an agent VM](operations.md#rebuild-an-agent-vm) |
@@ -28,8 +29,18 @@ Edit the private inventory on the controller. Review all affected hosts in
   keeping T3. Installed releases, profiles and independent commands remain.
 - To remove Chromium selection from the launcher, set `hermes_chromium: false`
   while keeping `hermes_enabled: true` and apply once. The packages stay installed.
-- To stop managing Hermes, set both options to `false`. The old launcher and
-  runtime remain usable with the last applied settings. See
+- To stop managing the iOS connector, set `hermes_mobile_connector: false`.
+  This retains the plugin and phone pairings. To stop the plugin itself,
+  use `hermes plugins disable hermes-mobile-app-connector` in the agent
+  profile and restart the managed gateway when idle. Disconnect a paired
+  phone in the app before retiring the installation.
+- To stop the Webapp, deselect the mobile connector if configured, then
+  [pause the ingress](hermes-access.md#operate-or-pause-access)
+  first. Set `hermes_webapp: false` and clear `hermes_webapp_public_url`,
+  `hermes_webapp_bundle_file` and `hermes_webapp_bundle_sha256`.
+- To stop managing Hermes entirely, also set `hermes_enabled` and
+  `hermes_chromium` to `false`. The role stops its Webapp and removes its
+  user service links. The launcher and runtime remain on disk. See the
   [Hermes lifecycle](hermes.md#disable-hermes-or-chromium).
 
 ```sh
@@ -82,6 +93,13 @@ access to their issuers.
    unless their deletion is separately authorized.
 4. If Hermes was installed, inspect `~/.local/share/hermes-ansible/`.
    **Keep the default `profile/` directory and any custom `HERMES_HOME`.**
+   If Webapp was enabled, [pause its ingress](hermes-access.md#operate-or-pause-access)
+   and disable the user service before excluding the VM. Verify that
+   `systemctl --user is-active hermes-webapp.service` reports no active service.
+   Account for the role's `hermes-webapp.service`, `webapp-policy/`,
+   `webapp-applied` and any leftover `webapp-*.tar.gz` transfers.
+   The ingress units, relay key and tailnet registration have a separate
+   lifecycle on the ingress host.
    Confirm that no installer or Hermes process is running. Identify each
    release symlink's `runtime.*` target inside this directory before removing
    the link and its target. Remove the managed `hermes` launcher and

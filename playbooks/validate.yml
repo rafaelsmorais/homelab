@@ -58,6 +58,8 @@
           - vm.pve_ca_path is undefined or (vm.pve_ca_path is string and vm.pve_ca_path.startswith('/'))
           - vm.agent_tools_cache_dir is undefined or
             (vm.agent_tools_cache_dir is string and (vm.agent_tools_cache_dir == '' or vm.agent_tools_cache_dir.startswith('/')))
+          - vm.agent_tools_github_cli | default(false) is boolean
+          - not (vm.agent_tools_github_cli | default(false)) or item in lab_agents
           - vm.agent_tools_t3_connect | default(true) is boolean
           - vm.vm_vlan is not defined or (vm.vm_vlan is integer and 1 <= vm.vm_vlan <= 4094)
           - vm.hermes_enabled | default(false) is boolean

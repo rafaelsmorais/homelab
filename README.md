@@ -6,7 +6,7 @@ over SSH. Once installed, the VM runs independently of the controller.
 
 | Inventory group | What Ansible manages |
 | --- | --- |
-| `agents` | A full clone, Cloud-Init, Debian dependencies and headless T3 Code. The example adds Codex, OpenCode and Antigravity. Hermes, its Webapp, and Chromium are optional. |
+| `agents` | A full clone, Cloud-Init, Debian dependencies and headless T3 Code. The example adds GitHub CLI (`gh`), Codex, OpenCode and Antigravity. Hermes, its Webapp, and Chromium are optional. |
 | `services` | An optional full clone with CPU, memory, disk, networking and initial Cloud-Init access. No SSH play or application deployment runs here. |
 
 T3 listens on `127.0.0.1:3773` inside the agent VM. T3 Connect is allowed by

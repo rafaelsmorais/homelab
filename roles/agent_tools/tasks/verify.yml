@@ -7,7 +7,7 @@
   block:
     - name: Conferir releases fixadas e atalhos executáveis
       ansible.builtin.include_tasks: verify_release.yml
-      loop: "{{ ['t3'] + agent_tools_providers }}"
+      loop: "{{ agent_tools_selected }}"
       loop_control:
         loop_var: agent_tools_name
 

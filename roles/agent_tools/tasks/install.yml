@@ -1,21 +1,6 @@
 ---
-- name: Verificar o comando antes de publicar a ferramenta
-  ansible.builtin.stat:
-    path: "{{ agent_tools_bin }}/{{ agent_tools_release.command }}"
-    follow: false
-    get_checksum: false
-    get_mime: false
-    get_attributes: false
-  register: agent_tools_existing
-
-- name: Preservar instalações fora do diretório gerenciado
-  ansible.builtin.assert:
-    that:
-      - >-
-        not agent_tools_existing.stat.exists or
-        (agent_tools_existing.stat.islnk and agent_tools_existing.stat.lnk_target.startswith(agent_tools_root ~ '/'))
-    fail_msg: "Revise o comando {{ agent_tools_release.command }} já existente. A role não substitui uma instalação independente."
-    quiet: true
+- name: Conferir o comando antes de publicar a ferramenta
+  ansible.builtin.import_tasks: check_command.yml
 
 - name: Conferir executáveis da release instalada
   ansible.builtin.command:
@@ -120,7 +105,7 @@
         path: "{{ agent_tools_release_path }}"
         state: link
         follow: false
-      notify: Reiniciar serviço de usuário T3 Code
+      notify: "{{ agent_tools_release_handlers }}"
 
   always:
     - name: Remover tarball temporário e staging
@@ -136,4 +121,4 @@
     state: link
     follow: false
     force: true
-  notify: Reiniciar serviço de usuário T3 Code
+  notify: "{{ agent_tools_release_handlers }}"

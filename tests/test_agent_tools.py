@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
@@ -513,7 +514,7 @@ class ManagePolicyConcurrencyTests(unittest.TestCase):
                 etc.chmod(0o755)
 
 
-class AgentToolsPolicyPlaybookTests(unittest.TestCase):
+class AgentToolsPlaybookTests(unittest.TestCase):
     def setUp(self):
         self.base = Path(self.enterContext(tempfile.TemporaryDirectory()))
         self.base.chmod(0o700)
@@ -570,6 +571,7 @@ class AgentToolsPolicyPlaybookTests(unittest.TestCase):
         diff=False,
         ok=True,
         on_restart_runtime=None,
+        extra_vars=None,
     ):
         playbook = self.base / "test.yml"
         role_vars = {
@@ -615,6 +617,8 @@ class AgentToolsPolicyPlaybookTests(unittest.TestCase):
             encoding="utf-8",
         )
         command = [Path(sys.executable).with_name("ansible-playbook"), "-i", self.inventory]
+        if extra_vars:
+            command.extend(["--extra-vars", json.dumps(extra_vars)])
         if check:
             command.append("--check")
         if diff:
@@ -655,6 +659,51 @@ class AgentToolsPolicyPlaybookTests(unittest.TestCase):
         if connect_tunnel is not None:
             data["connectTunnel"] = connect_tunnel
         path.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_github_cli_from_cache_without_providers_or_service_restart(self):
+        manifest = yaml.safe_load((SCRIPTS.parent / "vars/main.yml").read_text())
+        gh = manifest["agent_tools_releases"]["gh"]
+        entry = f"gh_{gh['version']}_linux_amd64/bin/gh"
+        self.assertEqual(gh["entrypoint"], entry)
+        self.assertIn(entry, gh["executables"])
+        binary = self.base / "stub"
+        binary.write_bytes(b"#!/bin/sh\nexit 1\n")
+        binary.chmod(0o700)
+        archive = self.base / gh["archive"]
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(binary, arcname=entry)
+        gh["sha256"] = hashlib.sha256(archive.read_bytes()).hexdigest()
+        gh["executables"][entry] = hashlib.sha256(binary.read_bytes()).hexdigest()
+        options = {
+            "agent_tools_github_cli": True,
+            "agent_tools_providers": [],
+            "agent_tools_cache_dir": str(self.base),
+            "agent_tools_releases": {"gh": gh},
+            "agent_tools_name": "{{ agent_tools_selected | last }}",
+        }
+        command = self.home / ".local/bin/gh"
+        command.parent.mkdir(parents=True)
+        (self.home / ".local/share/agent-tools/releases").mkdir(parents=True)
+
+        command.symlink_to(binary)
+        self.assertIn("instalação independente", self.run_role("prerequisites", extra_vars=options, ok=False))
+        self.assertEqual(command.readlink(), binary)
+        command.unlink()
+        self.assertIn("Instalaria gh", self.run_role("install", extra_vars=options, check=True))
+        self.assertFalse(command.is_symlink())
+
+        output = self.run_role("install", extra_vars=options)
+        self.assertNotIn("RUNNING HANDLER", output)
+        self.assertTrue(command.is_symlink())
+        self.assertEqual(command.read_bytes(), binary.read_bytes())
+        self.run_role("verify_release", extra_vars=options)
+        self.assertRegex(self.run_role("install", extra_vars=options), r"\bchanged=0\b")
+
+        command.write_bytes(b"modified")
+        self.assertIn("SHA-256 divergente", self.run_role("verify_release", extra_vars=options, ok=False))
+        archive.write_bytes(b"corrupt cache")
+        self.assertIn("SHA-256 divergente", self.run_role("install", extra_vars=options, ok=False))
+        self.assertEqual(command.read_bytes(), b"modified")
 
     def test_prerequisites_and_service_reject_external_malformed_and_unsafe_policies_in_both_modes(self):
         # Non-boolean fails in both entry points.

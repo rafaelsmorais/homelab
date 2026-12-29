@@ -46,6 +46,45 @@ Independent commands, old releases, provider profiles, and T3 data in `~/.t3` re
 available. A provider installed independently can still be available on the service's
 `PATH`.
 
+## Node.js for Antigravity
+
+Selecting `antigravity` installs the pinned Node.js LTS runtime before the provider.
+The Debian base packages include `libatomic1`, which the Linux x64 binary requires.
+The role links `node` at `~/.local/bin/node` on the T3 service's `PATH`. An
+independent installation at that path blocks the change. The role leaves system
+packages and shell profiles for other Node.js installations alone.
+
+After applying the selection, run `make verify` on the controller. It checks the
+archive's installed executable and runs `node --version` with the T3 search path.
+Retry Antigravity sign-in in T3. Installing or repairing Node.js alone does not
+restart T3. Deselecting Antigravity stops Node.js management and keeps the
+existing runtime and link available to projects.
+
+## GitHub SSH on port 443
+
+On each agent VM, `make agents` configures the managed account's SSH client for
+GitHub, independently of GitHub CLI. Standard GitHub SSH clone URLs with the
+remote user `git` use [ssh.github.com on TCP 443](https://docs.github.com/en/authentication/troubleshooting-ssh/using-ssh-over-the-https-port).
+Allow outbound SSH on that port. HTTPS-only proxies can still block SSH.
+No change is needed to inbound SSH, outbound port 22 or T3.
+
+The role manages `/etc/ssh/ssh_config.d/10-homelab-github.conf` and
+`/etc/ssh/homelab-github-host-key`. OpenSSH passes the server key and its
+fingerprint to the helper during connection setup. The helper accepts only
+[GitHub's published Ed25519 fingerprint](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+If GitHub rotates that key, verify the new fingerprint independently and update
+the helper and its test before reapplying. Keep strict host checking enabled.
+
+`make verify` checks both files and the effective SSH settings offline.
+Earlier settings in the account's `~/.ssh/config` take precedence. If verification
+fails, inspect the effective route on the VM as the managed user with
+`ssh -G -l git github.com`. Expect `hostname ssh.github.com`, `port 443`
+and `fingerprinthash SHA256`. Check for a conflicting `HostKeyAlias` that changes
+the host key lookup from `[ssh.github.com]:443`.
+The role leaves personal SSH files alone. After a rebuild, authorize a dedicated
+client key for the new VM separately and test access to the intended repository.
+Keep private keys out of the inventory and leave agent forwarding disabled.
+
 ## GitHub CLI
 
 The [example inventory](../inventory/example.yml) enables `agent_tools_github_cli: true`
@@ -139,7 +178,7 @@ archives from the [release manifest](../roles/agent_tools/vars/main.yml) and sav
 on the controller using the filenames below.
 
 Include `t3.tar.gz`, `gh.tar.gz` when GitHub CLI is enabled, and one archive for
-each selected provider. Set
+each selected provider. For Antigravity, include both `agy.tar.gz` and `node.tar.gz`. Set
 `agent_tools_cache_dir` to the absolute path of that directory, such as
 `/path/to/agent-tools-cache`, and apply with `make agents`. The cache covers these
 archives. APT and a first-time Hermes installation have their own network requirements.
@@ -150,6 +189,7 @@ archives. APT and a first-time Hermes installation have their own network requir
 | GitHub CLI (`gh`) | 2.108.0 | `gh.tar.gz` | [Linux amd64 archive](https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz) · [Checksums](https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_checksums.txt) |
 | Codex | 0.180.0 | `codex.tar.gz` | [Release](https://github.com/openai/codex/releases/tag/rust-v0.180.0) · [Linux x64 musl package](https://github.com/openai/codex/releases/download/rust-v0.180.0/codex-package-x86_64-unknown-linux-musl.tar.gz) |
 | OpenCode | 2.6.7 | `opencode.tar.gz` | [Linux x64 npm package](https://registry.npmjs.org/@opencode/cli-linux-x64/2.6.7) |
+| Node.js LTS | 26.15.1 | `node.tar.gz` | [Linux x64 archive](https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz) · [Checksums](https://nodejs.org/dist/v26.15.1/SHASUMS256.txt) |
 | Antigravity (`agy`) | 1.6.4 | `agy.tar.gz` | [Linux x64 archive](https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-x64/cli_linux_x64.tar.gz) |
 
 The role uses only the configured cache as its archive source when the path is set. It

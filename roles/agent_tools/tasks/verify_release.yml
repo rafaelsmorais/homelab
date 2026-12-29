@@ -20,3 +20,12 @@
       - agent_tools_command_link.stat.lnk_target == agent_tools_release_path ~ '/' ~ agent_tools_release_command
     fail_msg: "O atalho {{ agent_tools_release.command }} deve apontar para a release fixada."
     quiet: true
+
+- name: Confirmar a versão do Node.js no PATH do T3 para autenticação do Antigravity
+  ansible.builtin.command:
+    argv: [/usr/bin/env, -i, "PATH={{ agent_tools_systemd_env.PATH }}", node, --version]
+    expand_argument_vars: false
+  register: agent_tools_node_version
+  changed_when: false
+  failed_when: agent_tools_node_version.rc != 0 or agent_tools_node_version.stdout != 'v' ~ agent_tools_release.version
+  when: agent_tools_name == 'node'

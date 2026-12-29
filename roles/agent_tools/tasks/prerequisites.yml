@@ -20,6 +20,12 @@
       Informe provedores sem duplicatas, um cache vazio ou absoluto e valores booleanos
       para agent_tools_github_cli e agent_tools_t3_connect.
 
+- name: Identificar um Node.js independente antes de alterar o convidado
+  ansible.builtin.import_tasks: check_command.yml
+  vars:
+    agent_tools_name: node
+  when: "'node' in agent_tools_selected"
+
 - name: Identificar um gh independente antes de alterar o convidado
   ansible.builtin.import_tasks: check_command.yml
   vars:

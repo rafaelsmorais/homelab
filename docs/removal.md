@@ -88,7 +88,7 @@ inventory as described [below](#retire-a-vm). Pause T3 and close Hermes and
 provider sessions. Revoke any credentials being retired while you still have
 access to their issuers.
 
-1. As the SSH user, inspect `~/.local/bin/{t3,gh,codex,opencode,agy,hermes}`
+1. As the SSH user, inspect `~/.local/bin/{t3,gh,node,codex,opencode,agy,hermes}`
    with `readlink`. Unlink only shortcuts pointing into the managed directories
    below. Preserve independent commands and any links of uncertain origin.
 2. Confirm the unit's path with
@@ -114,7 +114,12 @@ access to their issuers.
    the link and its target. Remove the managed `hermes` launcher and
    `install.lock`. If Chromium was enabled, also remove the role's
    `browser/config.yaml` and remove `browser/` only if empty.
-5. Have the guest administrator review `/etc/t3code/policy.json`, systemd
+5. Have the guest administrator check whether projects still need
+   [GitHub SSH on port 443](agent-tools.md#github-ssh-on-port-443). If retiring
+   this configuration, remove the role-owned `/etc/ssh/ssh_config.d/10-homelab-github.conf`
+   first, then `/etc/ssh/homelab-github-host-key` once no other configuration
+   references it. Preserve personal SSH files.
+6. Have the guest administrator review `/etc/t3code/policy.json`, systemd
    lingering and packages such as Chromium. Restore prior settings only with
    evidence of their previous values. Leave shared policies, system packages
    and other users' services intact.

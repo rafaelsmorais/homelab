@@ -1,0 +1,8 @@
+#!/bin/sh
+# OpenSSH supplies %I, %t, %f and %K for the negotiated server key.
+# https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints
+set -eu
+[ "$1" != ORDER ] || exit 0
+[ "$2" = ssh-ed25519 ] || exit 1
+[ "$3" = 'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU' ] || exit 1
+printf '[ssh.github.com]:443 ssh-ed25519 %s\n' "$4"

@@ -15,6 +15,13 @@ agent_tools_systemd_env:
   DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.user_uid }}/bus"
   PATH: "{{ agent_tools_bin }}:{{ agent_tools_system_path }}"
 
+agent_tools_ssh_dir: /etc/ssh
+agent_tools_ssh_become: true
+agent_tools_ssh_owner: root
+agent_tools_ssh_group: root
+agent_tools_ssh_args: []
+agent_tools_ssh_host_command: "/bin/sh {{ agent_tools_ssh_dir }}/homelab-github-host-key %I %t %f %K"
+
 agent_tools_policy_path: /etc/t3code/policy.json
 agent_tools_policy_become: true
 agent_tools_policy_owner_uid: 0
@@ -25,10 +32,21 @@ agent_tools_policy:
   limits:
     connect: false
 
-agent_tools_selected: "{{ ['t3'] + agent_tools_providers + (['gh'] if agent_tools_github_cli else []) }}"
-agent_tools_release_handlers: "{{ [] if agent_tools_name == 'gh' else ['Reiniciar serviço de usuário T3 Code'] }}"
+agent_tools_selected: >-
+  {{ ['t3'] + (['node'] if 'antigravity' in agent_tools_providers else [])
+     + agent_tools_providers + (['gh'] if agent_tools_github_cli else []) }}
+agent_tools_release_handlers: "{{ [] if agent_tools_name in ['gh', 'node'] else ['Reiniciar serviço de usuário T3 Code'] }}"
 
 agent_tools_releases:
+  node:
+    version: "26.15.1"
+    archive: node.tar.gz
+    url: https://nodejs.org/dist/v26.15.1/node-v26.15.1-linux-x64.tar.gz
+    sha256: 1866b4e5a0116e006cdffd40c32980429760613406df18fa5e8900efd0a662cd
+    command: node
+    entrypoint: node-v26.15.1-linux-x64/bin/node
+    executables:
+      node-v26.15.1-linux-x64/bin/node: 6ed25b3b5f44fc7cc4802bd4e71535b0a55a0b693f4d60c7f134b0ee06042a33
   gh:
     version: "2.108.0"
     archive: gh.tar.gz

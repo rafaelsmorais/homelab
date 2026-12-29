@@ -660,6 +660,88 @@ class AgentToolsPlaybookTests(unittest.TestCase):
             data["connectTunnel"] = connect_tunnel
         path.write_text(json.dumps(data), encoding="utf-8")
 
+    def test_github_ssh_drop_in_is_scoped_repeatable_and_verified_offline(self):
+        import pwd
+
+        ssh_dir = self.etc_root / "ssh"
+        drop_ins = ssh_dir / "ssh_config.d"
+        drop_ins.mkdir(parents=True)
+        config = ssh_dir / "ssh_config"
+        config.write_text(f"Include {drop_ins}/*.conf\n")
+        user = pwd.getpwuid(os.getuid()).pw_name
+        options = {
+            "ansible_user": user,
+            "agent_tools_ssh_dir": str(ssh_dir),
+            "agent_tools_ssh_become": False,
+            "agent_tools_ssh_owner": os.getuid(),
+            "agent_tools_ssh_group": os.getgid(),
+            "agent_tools_ssh_args": ["-F", str(config)],
+        }
+        self.assertIn("changed=1", self.run_role("github_ssh", check=True, extra_vars=options))
+        self.assertEqual(list(drop_ins.iterdir()), [])
+        self.assertFalse((ssh_dir / "homelab-github-host-key").exists())
+        self.assertIn("changed=1", self.run_role("github_ssh", extra_vars=options))
+        self.assertIn("changed=0", self.run_role("github_ssh", extra_vars=options))
+        self.assertIn("changed=0", self.run_role("github_ssh", check=True, extra_vars=options))
+        verify = dict(options, agent_tools_ssh_verify=True)
+        self.assertIn("changed=0", self.run_role("github_ssh", extra_vars=verify))
+
+        def effective(login, host):
+            return subprocess.check_output(
+                ["ssh", "-F", config, "-G", "-l", login, host], stderr=subprocess.DEVNULL, text=True
+            ).splitlines()
+
+        github = effective("git", "github.com")
+        self.assertIn("hostname ssh.github.com", github)
+        self.assertIn("port 443", github)
+        self.assertIn("hostkeyalgorithms ssh-ed25519", github)
+        self.assertIn("fingerprinthash SHA256", github)
+        for target in (("other", "github.com"), ("git", "other.example.invalid")):
+            settings = effective(*target)
+            self.assertIn("port 22", settings)
+            self.assertFalse(any(line.startswith("knownhostscommand ") for line in settings))
+
+        original = config.read_text()
+        personal = (
+            "Host github.com\n"
+            "  HostKeyAlias [ssh.github.com]:443\n"
+            "  IdentityFile ~/.ssh/example-identity\n"
+            "  IdentitiesOnly yes\n"
+            "Host *\n"
+        )
+        config.write_text(personal + original)
+        self.assertIn("changed=0", self.run_role("github_ssh", extra_vars=verify))
+        self.assertEqual(config.read_text(), personal + original)
+        for setting in ("Port 22", "FingerprintHash md5", "HostKeyAlias alternate"):
+            with self.subTest(setting=setting):
+                config.write_text(f"Host github.com\n  {setting}\nHost *\n" + original)
+                self.run_role("github_ssh", extra_vars=verify, ok=False)
+        config.write_text(original)
+        helper = ssh_dir / "homelab-github-host-key"
+        helper.write_text("exit 0\n")
+        self.run_role("github_ssh", extra_vars=verify, ok=False)
+        self.assertEqual(helper.read_text(), "exit 0\n")
+
+    def test_github_host_key_requires_published_ed25519_fingerprint(self):
+        helper = SCRIPTS / "homelab-github-host-key"
+        pin = "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
+
+        def probe(reason, algorithm, fingerprint):
+            return subprocess.run(
+                ["/bin/sh", helper, reason, algorithm, fingerprint, "test-only"],
+                text=True, capture_output=True,
+            )
+
+        order = probe("ORDER", "NONE", "NONE")
+        self.assertEqual((order.returncode, order.stdout), (0, ""))
+        accepted = probe("HOSTNAME", "ssh-ed25519", pin)
+        self.assertEqual(accepted.returncode, 0)
+        self.assertEqual(accepted.stdout, "[ssh.github.com]:443 ssh-ed25519 test-only\n")
+        for algorithm, fingerprint in (("ssh-rsa", pin), ("ssh-ed25519", pin + "x")):
+            rejected = probe("HOSTNAME", algorithm, fingerprint)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertEqual(rejected.stdout, "")
+
     def test_github_cli_preflight_respects_selection_and_independent_commands(self):
         command = self.home / ".local/bin/gh"
         command.parent.mkdir(parents=True)
@@ -678,6 +760,56 @@ class AgentToolsPlaybookTests(unittest.TestCase):
                 self.assertIn("instalação independente", output)
                 self.assertEqual(command.readlink(), target)
                 command.unlink()
+
+    def test_node_preflight_preserves_independent_installation(self):
+        command = self.home / ".local/bin/node"
+        command.parent.mkdir(parents=True)
+        command.write_text("independent")
+        self.run_role("prerequisites", extra_vars={"agent_tools_providers": ["codex"]})
+        output = self.run_role("prerequisites", ok=False)
+        self.assertIn("comando node", output)
+        self.assertEqual(command.read_text(), "independent")
+
+    def test_antigravity_installs_node_from_cache_and_checks_t3_path(self):
+        manifest = yaml.safe_load((SCRIPTS.parent / "vars/main.yml").read_text())
+        packages = yaml.safe_load((ROOT / "roles/agent_base/defaults/main.yml").read_text())
+        self.assertIn("libatomic1", packages["agent_base_packages"])
+        node = manifest["agent_tools_releases"]["node"]
+        entry = f"node-v{node['version']}-linux-x64/bin/node"
+        self.assertEqual(node["entrypoint"], entry)
+        self.assertIn(entry, node["executables"])
+        binary = self.base / "stub"
+        binary.write_text(f'#!/bin/sh\n[ "$1" = --version ] || exit 1\necho v{node["version"]}\n')
+        binary.chmod(0o700)
+        archive = self.base / node["archive"]
+        with tarfile.open(archive, "w:gz") as tar:
+            tar.add(binary, arcname=entry)
+        node["sha256"] = hashlib.sha256(archive.read_bytes()).hexdigest()
+        node["executables"][entry] = hashlib.sha256(binary.read_bytes()).hexdigest()
+        options = {
+            "agent_tools_providers": ["antigravity"],
+            "agent_tools_cache_dir": str(self.base),
+            "agent_tools_releases": {"node": node},
+            "agent_tools_name": "{{ agent_tools_selected[1] }}",
+        }
+        command = self.home / ".local/bin/node"
+        command.parent.mkdir(parents=True)
+        (self.home / ".local/share/agent-tools/releases").mkdir(parents=True)
+        preview = self.run_role("install", extra_vars=options, check=True)
+        self.assertIn("Instalaria node", preview)
+        self.assertFalse(command.is_symlink())
+        output = self.run_role("install", extra_vars=options)
+        self.assertNotIn("RUNNING HANDLER", output)
+        self.assertTrue(command.is_symlink())
+        self.run_role("verify_release", extra_vars=options)
+        self.assertIn("changed=0", self.run_role("install", extra_vars=options))
+        wrong_path = dict(options, agent_tools_systemd_env={"PATH": str(self.bin_dir)})
+        self.run_role("verify_release", extra_vars=wrong_path, ok=False)
+        other_node = self.bin_dir / "node"
+        other_node.write_text("#!/bin/sh\necho v0.0.1\n")
+        other_node.chmod(0o700)
+        output = self.run_role("verify_release", extra_vars=wrong_path, ok=False)
+        self.assertIn("v0.0.1", output)
 
     def test_github_cli_from_cache_without_providers_or_service_restart(self):
         manifest = yaml.safe_load((SCRIPTS.parent / "vars/main.yml").read_text())

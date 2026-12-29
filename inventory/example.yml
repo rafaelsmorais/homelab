@@ -34,6 +34,7 @@ all:
           # vm_vlan: 110
           vm_ipconfig: ip=dhcp
           agent_tools_providers: [codex, opencode, antigravity]
+          agent_tools_t3_connect: true
           hermes_enabled: false
           hermes_chromium: false
           hermes_webapp: false

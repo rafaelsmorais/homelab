@@ -37,5 +37,6 @@
           - "{{ agent_tools_policy_path }}"
           - "{{ agent_tools_policy | to_json(separators=[',', ':'], sort_keys=false) }}"
           - "{{ agent_tools_systemd_env.PATH }}"
+          - "{{ agent_tools_t3_connect | ternary('true', 'false') }}"
       environment: "{{ agent_tools_systemd_env }}"
       changed_when: false

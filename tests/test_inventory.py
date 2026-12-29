@@ -163,6 +163,18 @@ class Inventario(unittest.TestCase):
         self.target["pve_isolation_confirmed"] = "false"
         self.assertIn("identidade e os recursos", self.execute(ok=False))
 
+    def test_t3_connect_opt_out_accepts_booleans_and_rejects_other_types(self):
+        for value in (True, False):
+            with self.subTest(value=value):
+                self.target["agent_tools_t3_connect"] = value
+                self.execute()
+        self.target.pop("agent_tools_t3_connect", None)
+        self.execute()
+        for value in ("true", "false", 1):
+            with self.subTest(value=value):
+                self.target["agent_tools_t3_connect"] = value
+                self.assertIn("agent_tools_t3_connect", self.execute(ok=False))
+
     def test_webapp_accepts_private_https_origin_and_pinned_controller_archive(self):
         self.target.update(
             hermes_enabled=True, hermes_webapp=True,

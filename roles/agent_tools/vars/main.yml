@@ -16,6 +16,9 @@ agent_tools_systemd_env:
   PATH: "{{ agent_tools_bin }}:{{ agent_tools_system_path }}"
 
 agent_tools_policy_path: /etc/t3code/policy.json
+agent_tools_policy_become: true
+agent_tools_policy_owner_uid: 0
+agent_tools_systemctl: /usr/bin/systemctl
 agent_tools_policy:
   schemaVersion: 1
   organization: Homelab

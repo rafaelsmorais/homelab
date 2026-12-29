@@ -27,6 +27,10 @@ Edit the private inventory on the controller. Review all affected hosts in
 - Remove individual names from `agent_tools_providers` or set it to `[]` to
   remove all managed provider links from the user's command directory while
   keeping T3. Installed releases, profiles and independent commands remain.
+- To opt out of T3 Connect, set `agent_tools_t3_connect: false` and apply below.
+  The role publishes `/etc/t3code/policy.json` with `limits.connect: false` and
+  restarts T3 so remote access uses SSH only. To also clear stored T3 Connect
+  authorization from the guest profile, run `t3 connect logout` as the SSH user.
 - To remove Chromium selection from the launcher, set `hermes_chromium: false`
   while keeping `hermes_enabled: true` and apply once. The packages stay installed.
 - To stop managing the iOS connector, set `hermes_mobile_connector: false`.

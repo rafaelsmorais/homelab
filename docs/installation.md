@@ -64,6 +64,12 @@ Keep `pve_isolation_confirmed: false` on every new VM.
 | Tools | The example selects Codex, OpenCode and Antigravity. Use `agent_tools_providers: []` for T3 alone. [Hermes and Chromium](hermes.md) are opt-in. |
 | `services` | Remove this optional group if you only want agents. Otherwise its guests count toward the memory budget even before provisioning. |
 
+Choose an `ansible_user` whose name is free for both a user and a group in
+the Debian image. Debian 13 already has an `operator` group, which can prevent
+Cloud-Init from creating the login. If an older private inventory still uses
+`operator`, change it to an unused name such as `svcadmin` before provisioning.
+`make init` preserves existing inventories.
+
 ```sh
 make validate
 ```

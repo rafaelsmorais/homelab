@@ -42,7 +42,7 @@ all:
       hosts:
         lab-services:
           ansible_host: services.example.invalid
-          ansible_user: operator
+          ansible_user: svcadmin
           pve_isolation_confirmed: false
           vm_id: 211
           vm_cores: 2

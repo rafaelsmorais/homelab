@@ -167,7 +167,9 @@ executables and credentials from the suspect VM.
    make INVENTORY=local/rebuild/hosts.yml plan
    ```
 
-4. Restore only reviewed data and sign in to providers again. Start fresh agent
+4. Restore only reviewed data and sign in to providers again. The agent role restores
+   [GitHub SSH over port 443](agent-tools.md#github-ssh-on-port-443). Authorize the
+   new VM's own client key separately if you use GitHub SSH. Start fresh agent
    sessions. If you use a VPN, give the replacement its own identity.
 5. Run a disposable task and compare restored projects and local changes with
    the backup before retiring the old VM. Follow the [removal guide](removal.md)

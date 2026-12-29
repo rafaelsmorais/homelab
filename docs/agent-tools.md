@@ -46,6 +46,29 @@ Independent commands, old releases, provider profiles, and T3 data in `~/.t3` re
 available. A provider installed independently can still be available on the service's
 `PATH`.
 
+## GitHub SSH on port 443
+
+On each agent VM, `make agents` configures the managed account's SSH client for
+GitHub, independently of GitHub CLI. Standard GitHub SSH clone URLs with the
+remote user `git` use [ssh.github.com on TCP 443](https://docs.github.com/en/authentication/troubleshooting-ssh/using-ssh-over-the-https-port).
+Allow outbound SSH on that port. HTTPS-only proxies can still block SSH.
+No change is needed to inbound SSH, outbound port 22 or T3.
+
+The role manages `/etc/ssh/ssh_config.d/10-homelab-github.conf` and
+`/etc/ssh/homelab-github-host-key`. OpenSSH passes the server key and its
+fingerprint to the helper during connection setup. The helper accepts only
+[GitHub's published Ed25519 fingerprint](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints).
+If GitHub rotates that key, verify the new fingerprint independently and update
+the helper and its test before reapplying. Keep strict host checking enabled.
+
+`make verify` checks both files and the effective SSH settings offline.
+Earlier settings in the account's `~/.ssh/config` take precedence. If verification
+fails, inspect the effective route on the VM as the managed user with
+`ssh -G -l git github.com`. Expect `hostname ssh.github.com` and `port 443`.
+The role leaves personal SSH files alone. After a rebuild, authorize a dedicated
+client key for the new VM separately and test access to the intended repository.
+Keep private keys out of the inventory and leave agent forwarding disabled.
+
 ## GitHub CLI
 
 The [example inventory](../inventory/example.yml) enables `agent_tools_github_cli: true`

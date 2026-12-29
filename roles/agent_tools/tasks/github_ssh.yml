@@ -1,0 +1,38 @@
+---
+- name: Install the GitHub host fingerprint check and OpenSSH client settings
+  become: "{{ agent_tools_ssh_become }}"
+  ansible.builtin.copy:
+    content: "{{ item.content }}"
+    dest: "{{ agent_tools_ssh_dir }}/{{ item.path }}"
+    owner: "{{ agent_tools_ssh_owner }}"
+    group: "{{ agent_tools_ssh_group }}"
+    mode: "0644"
+  loop:
+    - path: homelab-github-host-key
+      content: "{{ lookup('ansible.builtin.file', 'homelab-github-host-key', rstrip=false) }}"
+    - path: ssh_config.d/10-homelab-github.conf
+      content: "{{ lookup('ansible.builtin.template', 'github-ssh.conf.j2') }}"
+  loop_control:
+    label: "{{ item.path }}"
+  check_mode: "{{ ansible_check_mode or agent_tools_ssh_verify | default(false) }}"
+  register: agent_tools_ssh_files
+  failed_when: >-
+    agent_tools_ssh_files.failed or
+    (agent_tools_ssh_verify | default(false) and agent_tools_ssh_files.changed)
+
+- name: Verify the effective GitHub SSH route and host verification without connecting
+  ansible.builtin.command:
+    argv: "{{ ['/usr/bin/ssh', '-G'] + agent_tools_ssh_args + ['-l', 'git', 'github.com'] }}"
+    expand_argument_vars: false
+  register: agent_tools_ssh_config
+  changed_when: false
+  check_mode: false
+  when: not ansible_check_mode or not agent_tools_ssh_files.changed
+  no_log: true
+  failed_when: >-
+    agent_tools_ssh_config.rc != 0 or
+    'hostname ssh.github.com' not in agent_tools_ssh_config.stdout_lines or
+    'port 443' not in agent_tools_ssh_config.stdout_lines or
+    'stricthostkeychecking true' not in agent_tools_ssh_config.stdout_lines or
+    'hostkeyalgorithms ssh-ed25519' not in agent_tools_ssh_config.stdout_lines or
+    ('knownhostscommand ' ~ agent_tools_ssh_host_command) not in agent_tools_ssh_config.stdout_lines

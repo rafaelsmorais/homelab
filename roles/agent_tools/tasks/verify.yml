@@ -5,6 +5,11 @@
 - name: Verificar instalação e serviço em execução
   when: not ansible_check_mode
   block:
+    - name: Check GitHub SSH without modifying the client configuration
+      ansible.builtin.import_tasks: github_ssh.yml
+      vars:
+        agent_tools_ssh_verify: true
+
     - name: Conferir releases fixadas e atalhos executáveis
       ansible.builtin.include_tasks: verify_release.yml
       loop: "{{ agent_tools_selected }}"

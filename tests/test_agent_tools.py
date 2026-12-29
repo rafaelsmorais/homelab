@@ -660,6 +660,74 @@ class AgentToolsPlaybookTests(unittest.TestCase):
             data["connectTunnel"] = connect_tunnel
         path.write_text(json.dumps(data), encoding="utf-8")
 
+    def test_github_ssh_drop_in_is_scoped_repeatable_and_verified_offline(self):
+        import pwd
+
+        ssh_dir = self.etc_root / "ssh"
+        drop_ins = ssh_dir / "ssh_config.d"
+        drop_ins.mkdir(parents=True)
+        config = ssh_dir / "ssh_config"
+        config.write_text(f"Include {drop_ins}/*.conf\n")
+        user = pwd.getpwuid(os.getuid()).pw_name
+        options = {
+            "ansible_user": user,
+            "agent_tools_ssh_dir": str(ssh_dir),
+            "agent_tools_ssh_become": False,
+            "agent_tools_ssh_owner": os.getuid(),
+            "agent_tools_ssh_group": os.getgid(),
+            "agent_tools_ssh_args": ["-F", str(config)],
+        }
+        self.assertIn("changed=1", self.run_role("github_ssh", check=True, extra_vars=options))
+        self.assertEqual(list(drop_ins.iterdir()), [])
+        self.assertFalse((ssh_dir / "homelab-github-host-key").exists())
+        self.assertIn("changed=1", self.run_role("github_ssh", extra_vars=options))
+        self.assertIn("changed=0", self.run_role("github_ssh", extra_vars=options))
+        self.assertIn("changed=0", self.run_role("github_ssh", check=True, extra_vars=options))
+        verify = dict(options, agent_tools_ssh_verify=True)
+        self.assertIn("changed=0", self.run_role("github_ssh", extra_vars=verify))
+
+        def effective(login, host):
+            return subprocess.check_output(
+                ["ssh", "-F", config, "-G", "-l", login, host], stderr=subprocess.DEVNULL, text=True
+            ).splitlines()
+
+        github = effective("git", "github.com")
+        self.assertIn("hostname ssh.github.com", github)
+        self.assertIn("port 443", github)
+        self.assertIn("hostkeyalgorithms ssh-ed25519", github)
+        for target in (("other", "github.com"), ("git", "other.example.invalid")):
+            settings = effective(*target)
+            self.assertIn("port 22", settings)
+            self.assertFalse(any(line.startswith("knownhostscommand ") for line in settings))
+
+        config.write_text("Host github.com\n  Port 22\nHost *\n" + config.read_text())
+        self.run_role("github_ssh", extra_vars=verify, ok=False)
+        config.write_text(f"Include {drop_ins}/*.conf\n")
+        helper = ssh_dir / "homelab-github-host-key"
+        helper.write_text("exit 0\n")
+        self.run_role("github_ssh", extra_vars=verify, ok=False)
+        self.assertEqual(helper.read_text(), "exit 0\n")
+
+    def test_github_host_key_requires_published_ed25519_fingerprint(self):
+        helper = SCRIPTS / "homelab-github-host-key"
+        pin = "SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU"
+
+        def probe(reason, algorithm, fingerprint):
+            return subprocess.run(
+                ["/bin/sh", helper, reason, algorithm, fingerprint, "test-only"],
+                text=True, capture_output=True,
+            )
+
+        order = probe("ORDER", "NONE", "NONE")
+        self.assertEqual((order.returncode, order.stdout), (0, ""))
+        accepted = probe("HOSTNAME", "ssh-ed25519", pin)
+        self.assertEqual(accepted.returncode, 0)
+        self.assertEqual(accepted.stdout, "[ssh.github.com]:443 ssh-ed25519 test-only\n")
+        for algorithm, fingerprint in (("ssh-rsa", pin), ("ssh-ed25519", pin + "x")):
+            rejected = probe("HOSTNAME", algorithm, fingerprint)
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertEqual(rejected.stdout, "")
+
     def test_github_cli_preflight_respects_selection_and_independent_commands(self):
         command = self.home / ".local/bin/gh"
         command.parent.mkdir(parents=True)

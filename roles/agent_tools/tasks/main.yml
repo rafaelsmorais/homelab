@@ -2,6 +2,9 @@
 - name: Validar pré-requisitos da role
   ansible.builtin.import_tasks: prerequisites.yml
 
+- name: Configure GitHub SSH on port 443 for the managed account
+  ansible.builtin.import_tasks: github_ssh.yml
+
 - name: Criar diretórios de instalação do usuário
   ansible.builtin.file:
     path: "{{ item }}"

@@ -15,6 +15,13 @@ agent_tools_systemd_env:
   DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/user/{{ ansible_facts.user_uid }}/bus"
   PATH: "{{ agent_tools_bin }}:{{ agent_tools_system_path }}"
 
+agent_tools_ssh_dir: /etc/ssh
+agent_tools_ssh_become: true
+agent_tools_ssh_owner: root
+agent_tools_ssh_group: root
+agent_tools_ssh_args: []
+agent_tools_ssh_host_command: "/bin/sh {{ agent_tools_ssh_dir }}/homelab-github-host-key %I %t %f %K"
+
 agent_tools_policy_path: /etc/t3code/policy.json
 agent_tools_policy_become: true
 agent_tools_policy_owner_uid: 0

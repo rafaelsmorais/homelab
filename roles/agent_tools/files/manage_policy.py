@@ -11,6 +11,7 @@ import signal
 import stat
 import subprocess
 import sys
+import time
 
 
 MAX_POLICY_BYTES = 65536
@@ -520,8 +521,7 @@ def ensure_present(
         os.close(dir_fd)
 
 
-def check_runtime_drift(state_path, policy_path, expected_json, connect_enabled, systemctl_bin):
-    """Return 'inactive', 'aligned', or 'drift' for the active t3code.service."""
+def query_service_state(systemctl_bin, state_path):
     proc = subprocess.run(
         [
             systemctl_bin,
@@ -537,7 +537,7 @@ def check_runtime_drift(state_path, policy_path, expected_json, connect_enabled,
     )
     if proc.returncode != 0:
         if not os.path.lexists(state_path):
-            return "inactive"
+            return "inactive", 0
         sys.exit("Não foi possível consultar o estado do t3code.service.")
 
     props = {}
@@ -545,40 +545,66 @@ def check_runtime_drift(state_path, policy_path, expected_json, connect_enabled,
         if "=" in line:
             key, value = line.split("=", 1)
             props[key] = value
-    if props.get("ActiveState") != "active":
-        return "inactive"
-
+    active_state = props.get("ActiveState", "")
     try:
         pid = int(props.get("MainPID", "0"))
     except ValueError:
-        return "drift"
-    if pid <= 0:
-        return "drift"
+        pid = 0
+    return active_state, pid
 
-    try:
-        raw, _ = read_bounded_regular_file(str(state_path))
-        state = parse_strict_json(raw)
-    except (OSError, UnicodeDecodeError, ValueError):
-        return "drift"
 
-    if not isinstance(state, dict) or type(state.get("pid")) is not int or state["pid"] != pid:
-        return "drift"
+def check_runtime_drift(
+    state_path,
+    policy_path,
+    expected_json,
+    connect_enabled,
+    systemctl_bin,
+    *,
+    startup_timeout=10.0,
+    poll_interval=0.25,
+):
+    """Return 'inactive', 'aligned', or 'drift' for the active t3code.service.
 
-    if connect_enabled:
-        if "managedPolicy" in state and state["managedPolicy"] is None:
-            return "aligned"
-        return "drift"
-
+    Because t3code.service uses Type=simple, systemd reports ActiveState=active
+    before T3 finishes publishing server-runtime.json. Give the active MainPID a
+    short window to publish its runtime record while returning immediately once
+    that PID's state is present (aligned or diverged).
+    """
     fingerprint = hashlib.sha256(expected_json.encode("utf-8")).hexdigest()[:12]
-    policy = state.get("managedPolicy")
-    if (
-        state.get("connectTunnel") is None
-        and isinstance(policy, dict)
-        and policy.get("source") == str(policy_path)
-        and policy.get("fingerprint") == fingerprint
-    ):
-        return "aligned"
-    return "drift"
+    deadline = time.monotonic() + max(0.0, startup_timeout)
+
+    while True:
+        active_state, pid = query_service_state(systemctl_bin, state_path)
+        if active_state != "active":
+            return "inactive"
+
+        if pid > 0:
+            try:
+                raw, _ = read_bounded_regular_file(str(state_path))
+                state = parse_strict_json(raw)
+            except (OSError, UnicodeDecodeError, ValueError):
+                state = None
+
+            if isinstance(state, dict) and type(state.get("pid")) is int and state["pid"] == pid:
+                if connect_enabled:
+                    if "managedPolicy" in state and state["managedPolicy"] is None:
+                        return "aligned"
+                    return "drift"
+
+                policy = state.get("managedPolicy")
+                if (
+                    state.get("connectTunnel") is None
+                    and isinstance(policy, dict)
+                    and policy.get("source") == str(policy_path)
+                    and policy.get("fingerprint") == fingerprint
+                ):
+                    return "aligned"
+                return "drift"
+
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return "drift"
+        time.sleep(min(poll_interval, remaining))
 
 
 def main(argv):

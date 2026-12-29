@@ -66,9 +66,10 @@ set `agent_tools_t3_connect: false` before running `make agents`.
 
 To link the VM to your T3 account without modifying the Ansible-managed unit, sign in
 over SSH as the managed user and run `t3 connect link` followed by
-`systemctl --user restart t3code.service` (allow outbound TCP and UDP port `7844` to
-the public internet in the external firewall, and wait a few seconds for the tunnel to
-connect before checking `t3 connect status`). To request enrollment without signing in
+`systemctl --user restart t3code.service` (in addition to outbound HTTPS `443` for
+enrollment and relay setup, allow outbound TCP and UDP port `7844` to the public
+internet in the external firewall, and wait a few seconds for the tunnel to connect
+before checking `t3 connect status`). To request enrollment without signing in
 on the guest, run `t3 connect --for user@example.invalid` on the guest, approve the
 matching code on a signed-in device, and rerun `make agents` on the controller if the
 CLI rewrites `t3code.service`.

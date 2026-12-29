@@ -386,6 +386,91 @@ class ManagePolicyConcurrencyTests(unittest.TestCase):
             self.assertEqual(policy_dir.stat().st_mode & 0o777, 0o700)
             policy_dir.chmod(0o755)
 
+    def test_runtime_drift_waits_for_delayed_startup_publication_without_spurious_restart(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            state_path = base / "server-runtime.json"
+            policy_path = base / "policy.json"
+            counter = base / "calls"
+            counter.write_text("0\n", encoding="utf-8")
+            systemctl = base / "systemctl"
+            # On the 3rd probe, publish server-runtime.json for the active PID (simulating Type=simple startup).
+            systemctl.write_text(
+                "#!/bin/sh\n"
+                "set -eu\n"
+                'n=$(( $(cat "$COUNTER") + 1 ))\n'
+                'echo "$n" > "$COUNTER"\n'
+                'if [ "$n" -eq 3 ]; then\n'
+                '  printf \'{"pid":4242,"managedPolicy":null}\' > "$STATE_PATH"\n'
+                "fi\n"
+                'printf "ActiveState=active\\nMainPID=4242\\n"\n',
+                encoding="utf-8",
+            )
+            systemctl.chmod(0o700)
+
+            old_counter = os.environ.get("COUNTER")
+            old_state = os.environ.get("STATE_PATH")
+            os.environ["COUNTER"] = str(counter)
+            os.environ["STATE_PATH"] = str(state_path)
+            try:
+                # Missing state initially -> transitions to aligned once PID 4242 publishes.
+                self.assertEqual(
+                    manage_policy.check_runtime_drift(
+                        state_path,
+                        policy_path,
+                        ROLE_POLICY_COMPACT,
+                        True,
+                        str(systemctl),
+                        startup_timeout=2.0,
+                        poll_interval=0.02,
+                    ),
+                    "aligned",
+                )
+                self.assertEqual(int(counter.read_text(encoding="utf-8").strip()), 3)
+
+                # Stale PID initially -> waits and aligns when PID 4242 publishes.
+                counter.write_text("0\n", encoding="utf-8")
+                state_path.write_text('{"pid":1111,"managedPolicy":{"source":"old","fingerprint":"abc"}}', encoding="utf-8")
+                self.assertEqual(
+                    manage_policy.check_runtime_drift(
+                        state_path,
+                        policy_path,
+                        ROLE_POLICY_COMPACT,
+                        True,
+                        str(systemctl),
+                        startup_timeout=2.0,
+                        poll_interval=0.02,
+                    ),
+                    "aligned",
+                )
+                self.assertEqual(int(counter.read_text(encoding="utf-8").strip()), 3)
+
+                # Same PID with genuinely diverged policy returns drift immediately on first probe.
+                counter.write_text("0\n", encoding="utf-8")
+                state_path.write_text('{"pid":4242,"managedPolicy":{"source":"old","fingerprint":"abc"}}', encoding="utf-8")
+                self.assertEqual(
+                    manage_policy.check_runtime_drift(
+                        state_path,
+                        policy_path,
+                        ROLE_POLICY_COMPACT,
+                        True,
+                        str(systemctl),
+                        startup_timeout=2.0,
+                        poll_interval=0.02,
+                    ),
+                    "drift",
+                )
+                self.assertEqual(int(counter.read_text(encoding="utf-8").strip()), 1)
+            finally:
+                if old_counter is None:
+                    os.environ.pop("COUNTER", None)
+                else:
+                    os.environ["COUNTER"] = old_counter
+                if old_state is None:
+                    os.environ.pop("STATE_PATH", None)
+                else:
+                    os.environ["STATE_PATH"] = old_state
+
     def test_rejects_non_0644_policy_non_traversable_dir_and_writable_ancestor(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
@@ -728,6 +813,37 @@ class AgentToolsPolicyPlaybookTests(unittest.TestCase):
         self.assertFalse(self.policy.exists())
         self.assertEqual(self.actions.read_text(encoding="utf-8").splitlines(), ["restart"] * 5)
         self.assertRegex(self.run_role("service", t3_connect=True), r"\bchanged=0\b")
+
+        # 6. Delayed startup publication under service.yml: active service publishes server-runtime.json
+        #    shortly after start -> no spurious restart and changed=0.
+        self.runtime_file.unlink()
+        delayed_calls = self.base / "delayed-calls"
+        delayed_calls.write_text("0\n", encoding="utf-8")
+        self.fake_systemctl.write_text(
+            "#!/bin/sh\n"
+            "set -eu\n"
+            'case " $* " in\n'
+            '  *" --property=NeedDaemonReload "*) echo no ;;\n'
+            '  *" --property=ActiveState --property=MainPID "*)\n'
+            f'    n=$(( $(cat "{delayed_calls}") + 1 ))\n'
+            f'    echo "$n" > "{delayed_calls}"\n'
+            f'    if [ "$n" -eq 2 ]; then cp "{runtime_enabled}" "$RUNTIME_FILE"; fi\n'
+            '    printf "ActiveState=%s\\nMainPID=%s\\n" "$(cat "$ACTIVE_STATE_FILE")" "$(cat "$MAIN_PID_FILE")" ;;\n'
+            '  *" show "*)\n'
+            '    printf "LoadState=loaded\\nActiveState=%s\\nUnitFileState=enabled\\n" "$(cat "$ACTIVE_STATE_FILE")" ;;\n'
+            '  *" is-enabled "*) echo enabled ;;\n'
+            '  *" restart "*) echo restart >> "$ACTIONS" ;;\n'
+            '  *" start "*) echo start >> "$ACTIONS" ;;\n'
+            '  *" daemon-reload "*) : ;;\n'
+            '  *) exit 1 ;;\n'
+            "esac\n",
+            encoding="utf-8",
+        )
+        self.fake_systemctl.chmod(0o700)
+        delayed_out = self.run_role("service", t3_connect=True)
+        self.assertRegex(delayed_out, r"\bchanged=0\b")
+        self.assertEqual(self.actions.read_text(encoding="utf-8").splitlines(), ["restart"] * 5)
+        self.assertGreaterEqual(int(delayed_calls.read_text(encoding="utf-8").strip()), 2)
 
     def test_agents_playbook_runs_policy_preflight_before_agent_base(self):
         plays = yaml.safe_load((ROOT / "playbooks/agents.yml").read_text(encoding="utf-8"))

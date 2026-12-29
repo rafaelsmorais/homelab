@@ -1,0 +1,36 @@
+# Keep the built-in credential detectors alongside homelab privacy checks.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "homelab-magicdns"
+description = "Use a reserved example domain instead of a tailnet name"
+regex = '''(?i)\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net\b'''
+
+  # The old public guide used this fictional hostname. Keep history scannable.
+  [[rules.allowlists]]
+  condition = "AND"
+  paths = ['''^docs/hermes-access\.md$''']
+  regexTarget = "match"
+  regexes = ['''^hermes[.]example[.]ts[.]net$''']
+
+[[rules]]
+id = "homelab-private-address"
+description = "Use documentation addresses instead of private or shared addresses"
+regex = '''(?i)\b(?:(?:10\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])|192\.168|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7]))(?:\.\d{1,3}){2}\b|f[cd][0-9a-f]{2}:[0-9a-f:]*:[0-9a-f:]*)'''
+
+[[rules]]
+id = "homelab-user-home"
+description = "Use a relative path or a home directory variable"
+# Capture without the leading slash so the default path exclusions don't apply.
+regex = '''(?m)(?:^|[^a-zA-Z0-9_./-])/((?:home|Users)/[a-zA-Z0-9_.-]+)'''
+secretGroup = 1
+
+[[rules]]
+id = "homelab-email"
+description = "Use a reserved domain for example emails and SSH targets"
+regex = '''(?i)\b[a-z0-9.+_%-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}\b'''
+
+  [[rules.allowlists]]
+  regexTarget = "match"
+  regexes = ['''(?i)(?:\.invalid|[.@]example\.(?:org|com|net))$''']

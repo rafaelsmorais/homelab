@@ -84,13 +84,15 @@ systemctl enable --now hermes-relay.service hermes-edge.service
 systemctl is-active hermes-relay.service hermes-edge.service
 ```
 
-Record the actual HTTPS origin from MagicDNS in the agent's private inventory.
-If Tailscale assigned a suffix to the device name, use the assigned name.
+The example uses a reserved, non-routable hostname. In the agent's private
+inventory only, replace it with the full HTTPS origin assigned by MagicDNS,
+including any suffix Tailscale added to the device name. The playbooks reject
+the example origin before connecting to the guest.
 
 ```yaml
 hermes_enabled: true
 hermes_webapp: true
-hermes_webapp_public_url: https://hermes.example.ts.net
+hermes_webapp_public_url: https://agent.example.invalid
 hermes_mobile_connector: true
 ```
 

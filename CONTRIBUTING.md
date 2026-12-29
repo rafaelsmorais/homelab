@@ -17,7 +17,7 @@ a private inventory or a running VM. Start in the repository root and inspect
 
 ## Run the local checks
 
-Use Python 3.12–3.14 with `venv` and `pip`, GNU Make and OpenSSH. Install the
+Use Python 3.12–3.14 with `venv` and `pip`, Git, GNU Make and OpenSSH. Install the
 `openssl` command to run the local HTTPS tests. Without it, those tests are
 skipped. The default virtual environment is `.venv/`.
 
@@ -68,8 +68,8 @@ contact live systems.
 
 Review both unstaged and staged changes. Stage only the intended paths. Check
 the public commit identity before committing. Install
-[Gitleaks 8](https://github.com/gitleaks/gitleaks)
-on the controller's `PATH` or under `.venv/bin/` for the audit.
+[Gitleaks 8](https://github.com/gitleaks/gitleaks) on the controller's `PATH`
+or under `.venv/bin/` for the audit. The privacy rules were tested with 8.30.1.
 
 ```sh
 git diff --check
@@ -78,10 +78,18 @@ git diff --cached --stat
 make audit
 ```
 
-The audit scans staged changes and local history, including refs and reflogs.
-It does not cover every untracked file or recognize all personal data.
-Inspect the patch locally for names, addresses, keys, logs, API responses,
-backups and credentials. Keep real settings in `local/` or outside Git.
+The audit rejects tracked files covered by the project's ignore rules. It
+also checks history for files under `local/` and private inventories, including
+binary files such as pairing QR codes. Gitleaks scans staged changes and local
+history, including refs and reflogs. The [project rules](.gitleaks.toml) extend
+its credential checks to cover MagicDNS names, private addresses, user home
+paths and email addresses.
+
+Use `.example.invalid` hostnames and documentation addresses such as `192.0.2.1`
+in examples. Store real addresses, sign-in links, QR codes and screenshots in
+`local/` or outside Git. Review the patch and the commits to be merged for
+personal names, author and committer details, logs and credentials. Automated
+checks cannot identify every personal detail or inspect the contents of images.
 
 In the review summary, describe the behavior change, tests run, skipped checks
 and recovery implications. Distinguish local test results from evidence on an

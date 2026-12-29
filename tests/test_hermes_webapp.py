@@ -5,6 +5,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import shlex
 import subprocess
 import sys
@@ -22,6 +23,16 @@ SPEC.loader.exec_module(webapp)
 
 
 class WebappRuntime(unittest.TestCase):
+    def test_access_guide_uses_a_reserved_example_origin(self):
+        guide = (ROOT / "docs/hermes-access.md").read_text(encoding="utf-8")
+        origins = re.findall(r"(?m)^[ \t]*hermes_webapp_public_url:[ \t]*(\S+)", guide)
+        # Keep a mistakenly pasted address out of test output.
+        self.assertTrue(
+            origins and all(re.fullmatch(r"https://[a-z0-9-]+\.example\.invalid", value)
+                            for value in origins),
+            "Use a reserved example origin in the public Hermes access guide.",
+        )
+
     def test_fresh_and_running_installations(self):
         self.assertTrue(webapp.safe_listener([], 0, require_active=False))
         self.assertFalse(webapp.safe_listener([], 0, require_active=True))

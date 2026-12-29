@@ -39,7 +39,9 @@ hermes_webapp: true
 ```
 
 For remote browser or official iOS access, set `hermes_webapp_public_url` to the
-private HTTPS origin before applying. Use a lowercase DNS hostname and an optional port, with
+private HTTPS origin in the private inventory only. Keep the real address,
+sign-in links and pairing QR codes under the ignored `local/` directory or
+outside the checkout. Use a lowercase DNS hostname and an optional port, with
 no path, credentials, query, or fragment. Leave the setting empty for loopback-only
 use. On the controller, set `inventory` to the private inventory path and
 `agent` to the selected agent's inventory name.

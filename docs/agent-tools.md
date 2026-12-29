@@ -7,6 +7,7 @@ controller setup.
 ```yaml
 agent_tools_providers: [codex, opencode, antigravity]
 agent_tools_cache_dir: ""
+agent_tools_t3_connect: true
 hermes_enabled: false
 hermes_chromium: false
 ```
@@ -15,7 +16,9 @@ hermes_chromium: false
 Use any subset of the three names with each name listed once. Set
 `agent_tools_providers: []` to select no managed provider CLIs. Leave
 `agent_tools_cache_dir` empty for guest downloads or set it to an absolute path on the
-Ansible controller. The last two settings enable
+Ansible controller. `agent_tools_t3_connect` defaults to `true` (opt-out) so T3 Connect
+remains available on the agent VM; set it to `false` to block T3 Connect with a machine
+policy. The last two settings enable
 [Hermes and its optional Chromium integration](hermes.md).
 
 ## Apply a selection
@@ -51,8 +54,30 @@ and enables systemd lingering for that account.
 
 The `agent_tools` role enables `t3code.service` in the user's `default.target` and adds
 `~/.local/bin` to its `PATH`. T3 listens on `127.0.0.1:3773` with LAN access and
-Tailscale Serve disabled. The role uses sudo to publish `/etc/t3code/policy.json` with
-`limits.connect: false`. Follow the
+Tailscale Serve disabled.
+
+By default (`agent_tools_t3_connect: true`), T3 Connect is allowed: the role does not
+install `/etc/t3code/policy.json`, removes a previously role-managed Homelab blocking
+policy if present, and fails before making changes if an unrelated external machine
+policy exists at that path. Removing the prior blocking policy on an upgraded VM can
+reactivate T3 Connect automatically on restart if the guest already holds stored T3
+Connect authorization in `~/.t3`. To keep T3 Connect disabled on an existing inventory,
+set `agent_tools_t3_connect: false` before running `make agents`.
+
+To link the VM to your T3 account without modifying the Ansible-managed unit, sign in
+over SSH as the managed user and run `t3 connect link` followed by
+`systemctl --user restart t3code.service` (in addition to outbound HTTPS `443` for
+enrollment and relay setup, allow outbound TCP and UDP port `7844` to the public
+internet in the external firewall, and wait a few seconds for the tunnel to connect
+before checking `t3 connect status`). To request enrollment without signing in
+on the guest, run `t3 connect --for user@example.invalid` on the guest, approve the
+matching code on a signed-in device, and rerun `make agents` on the controller if the
+CLI rewrites `t3code.service`.
+
+To opt out of T3 Connect, set `agent_tools_t3_connect: false`. The role then uses sudo
+to publish `/etc/t3code/policy.json` with `limits.connect: false` (still refusing to
+overwrite an unrelated external machine policy) and restarts T3 so remote access stays
+restricted to SSH. Follow the
 [SSH connection procedure](operations.md#connectivity). See the T3 guides to the
 [background service](https://t3.codes/docs/background-service) and
 [remote access](https://t3.codes/docs/remote-access).
@@ -61,10 +86,13 @@ Tailscale Serve disabled. The role uses sudo to publish `/etc/t3code/policy.json
 
 Verification checks the selected tools' command links and the hashes of the files listed
 in the release manifest. It checks linger, the enabled and active user unit, the running
-T3 version, the loaded policy, the loopback TCP listener, and an HTTP 200 response. The
-service check expects the systemd main PID, the listener, and the runtime state file to
-identify the same process running the pinned binary. Recheck that assumption when
-updating T3.
+T3 version, the policy state (`agent_tools_t3_connect`), the loopback TCP listener, and
+an HTTP 200 response. When `agent_tools_t3_connect` is `true`, verification confirms no
+machine policy is loaded and allows an optional active `connectTunnel`. When it is
+`false`, verification confirms `/etc/t3code/policy.json` is loaded and no
+`connectTunnel` is active. The service check expects the systemd main PID, the
+listener, and the runtime state file to identify the same process running the pinned
+binary. Recheck that assumption when updating T3.
 
 `make verify` uses the same provider selection as `make agents`. It checks the local
 installation without opening provider profiles or requesting pairing credentials.

@@ -13,6 +13,20 @@
       - (agent_tools_providers | unique | length) == (agent_tools_providers | length)
       - agent_tools_cache_dir is string
       - agent_tools_cache_dir == '' or agent_tools_cache_dir.startswith('/')
+      - agent_tools_t3_connect is boolean
     fail_msg: >-
       Use ansible-core 2.20+, Debian 13 amd64 e a conta SSH normal com fatos coletados.
-      Informe uma lista de provedores sem duplicatas e um cache vazio ou absoluto.
+      Informe uma lista de provedores sem duplicatas, agent_tools_t3_connect booleano e um cache vazio ou absoluto.
+
+- name: Inspecionar política de máquina existente do T3 antes de qualquer alteração
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/manage_policy.py') }}"
+      - inspect
+      - "{{ agent_tools_policy_path }}"
+      - "{{ agent_tools_policy | to_json(separators=[',', ':'], sort_keys=false) }}"
+      - "{{ agent_tools_policy_owner_uid }}"
+  changed_when: false
+  check_mode: false

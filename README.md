@@ -9,10 +9,11 @@ over SSH. Once installed, the VM runs independently of the controller.
 | `agents` | A full clone, Cloud-Init, Debian dependencies and headless T3 Code. The example adds Codex, OpenCode and Antigravity. Hermes, its Webapp, and Chromium are optional. |
 | `services` | An optional full clone with CPU, memory, disk, networking and initial Cloud-Init access. No SSH play or application deployment runs here. |
 
-T3 listens on `127.0.0.1:3773` inside the agent VM. Connect over SSH. Keep an
-external backup of projects, conversations and profiles you need to recover.
-Rebuilding the guest restores the managed software. Your data needs its own
-restore procedure.
+T3 listens on `127.0.0.1:3773` inside the agent VM. T3 Connect is allowed by
+default (opt-out via `agent_tools_t3_connect: false`), and SSH remains available
+in both modes. Keep an external backup of projects, conversations and profiles
+you need to recover. Rebuilding the guest restores the managed software. Your
+data needs its own restore procedure.
 
 ## Try it without a Proxmox server
 

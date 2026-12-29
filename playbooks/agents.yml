@@ -12,6 +12,10 @@
   pre_tasks:
     - name: Conferir o convidado antes de configurá-lo
       ansible.builtin.import_tasks: tasks/guest.yml
+    - name: Validar pré-requisitos e política do T3 antes de alterar o convidado
+      ansible.builtin.import_role:
+        name: agent_tools
+        tasks_from: prerequisites
   roles:
     - agent_base
     - agent_tools

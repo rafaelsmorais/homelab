@@ -61,7 +61,7 @@ Keep `pve_isolation_confirmed: false` on every new VM.
 | Memory | Enter the node's usable RAM, host reserve and limits of other guests, including stopped ones. See [capacity](operations.md#capacity). |
 | `agents.hosts` | Choose a unique short hostname, VMID and SSH endpoint. Set the Cloud-Init user, CPU, RAM, disk and bridge. The guest needs x86-64 with AVX2. |
 | Networking | Choose DHCP or static IPv4. With DHCP, reserve the address or update `ansible_host` after boot. Specify `ansible_port` if the external SSH port differs from 22. |
-| Tools | The example selects Codex, OpenCode and Antigravity. Use `agent_tools_providers: []` for T3 alone. [Hermes, Chromium, and Webapp](hermes.md) are opt-in. |
+| Tools | The example selects Codex, OpenCode and Antigravity, with T3 Connect enabled (`agent_tools_t3_connect: true`, opt-out). Use `agent_tools_providers: []` for T3 alone. [Hermes, Chromium, and Webapp](hermes.md) are opt-in. |
 | `services` | Remove this optional group if you only want agents. Otherwise its guests count toward the memory budget even before provisioning. |
 
 Choose an `ansible_user` whose name is free for both a user and a group in
@@ -134,7 +134,7 @@ below first. Here `~` refers to the managed SSH user's home.
 
 | Guest file | What `make agents` changes |
 | --- | --- |
-| `/etc/t3code/policy.json` | Replaces the machine policy to disable T3 Connect. |
+| `/etc/t3code/policy.json` | Absent by default (`agent_tools_t3_connect: true`), removing a prior role-managed blocking policy. When `agent_tools_t3_connect: false`, writes the role-managed blocking policy. Both modes fail before mutating if an unrelated external policy exists. |
 | `~/.config/systemd/user/t3code.service` | Installs the user unit, enables it and starts T3. |
 | `~/.t3/service.env` | Updates the `agent_tools` block for local access and sets file permissions to `0600`. |
 
@@ -149,8 +149,8 @@ make verify
 
 Expect `failed=0` and `unreachable=0`. Repeat `make agents` with the same
 inventory and expect `changed=0`. Connect to the [T3 service](agent-tools.md)
-over SSH and authenticate the selected providers inside the guest. Test one
-disposable project before moving any work.
+through T3 Connect or over SSH and authenticate the selected providers inside
+the guest. Test one disposable project before moving any work.
 
 ## 6. Optionally provision services
 

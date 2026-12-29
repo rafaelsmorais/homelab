@@ -5,3 +5,4 @@ agent_tools_providers:
   - antigravity
 
 agent_tools_cache_dir: ""
+agent_tools_t3_connect: true
